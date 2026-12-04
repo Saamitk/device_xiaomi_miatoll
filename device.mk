@@ -359,6 +359,12 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/thermal/thermal-engine-normal-joyeuse.conf:$(TARGET_COPY_OUT_VENDOR)/etc/thermal-engine-normal-joyeuse.conf \
     $(LOCAL_PATH)/configs/thermal/thermal-engine-camera-joyeuse.conf:$(TARGET_COPY_OUT_VENDOR)/etc/thermal-engine-camera-joyeuse.conf
 
+# TimeKeep (hardware/sony/timekeep) -- atoll's RTC is read-only, so time is
+# stored in persist.vendor.timeadjust and restored on boot
+PRODUCT_PACKAGES += \
+    TimeKeep \
+    timekeep
+
 # USB
 PRODUCT_PACKAGES += \
     android.hardware.usb@1.3-service.dual_role_usb \

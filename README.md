@@ -67,7 +67,8 @@ repo sync -c -j4 --force-sync --optimized-fetch --no-tags \
 |------|------------|--------|
 | `vendor/xiaomi/miatoll` | [`Saamitk/android_vendor_xiaomi_miatoll`](https://github.com/Saamitk/android_vendor_xiaomi_miatoll) | `17` (`17-clo`, `17-shinkai` also exist) |
 | `kernel/xiaomi/sm6250` | [`Saamitk/Skynet`](https://github.com/Saamitk/Skynet) | `main` |
-| `hardware/xiaomi` | [`arshad-jamil33/android_hardware_xiaomi`](https://github.com/arshad-jamil33/android_hardware_xiaomi) | `17` |
+| `hardware/xiaomi` | [`LineageOS/android_hardware_xiaomi`](https://github.com/LineageOS/android_hardware_xiaomi) | `lineage-24.0` |
+| `hardware/sony/timekeep` | [`LineageOS/android_hardware_sony_timekeep`](https://github.com/LineageOS/android_hardware_sony_timekeep) | `lineage-24.0` |
 | `device/xiaomi/miuicamera-miatoll` | [`Saamitk/android_device_xiaomi_miuicamera-miatoll`](https://github.com/Saamitk/android_device_xiaomi_miuicamera-miatoll) | `17` |
 | `vendor/xiaomi/miuicamera-miatoll` | [`Saamitk/android_vendor_xiaomi_miuicamera-miatoll`](https://github.com/Saamitk/android_vendor_xiaomi_miuicamera-miatoll) | `17` |
 | `vendor/dolby` | [`AndroidOne-Experience/vendor_dolby`](https://github.com/AndroidOne-Experience/vendor_dolby) | `v1.3` (`v1.2`, `v1.1_atmos`, `v1.1-motorola` also exist) |
@@ -326,6 +327,27 @@ the signing keys changed.
 
 ### What changed compared to the LineageOS/MistOS tree
 
+All the trees that were supplied (vendor blobs, kernel, MIUI camera, hardware
+HALs) are **LineageOS-shaped**: they inherit `vendor/lineage`, expect
+LineageOS' sepolicy split, LineageOS' inline kernel build (`TARGET_KERNEL_SOURCE`
+handled by `build/tasks/kernel.mk`) and LineageOS' Soong config namespaces.
+CipherOS is AOSP + `vendor/cipher`: different product inherit, different
+sepolicy tree, and no kernel build task at all. So the port work was:
+
+| LineageOS thing | What CipherOS needs |
+|---|---|
+| `inherit-product vendor/lineage/config/common_full_phone.mk` | `vendor/cipher/config/common_full_phone.mk` |
+| `vendor/lineage/config/BoardConfigKernel.mk` + `build/tasks/kernel.mk` | nothing to inherit — the kernel is built out-of-tree and dropped into `prebuilt/Image` |
+| `device/lineage/sepolicy` | `device/cipher/sepolicy` fallback (kept both, preference is detected) |
+| reserved-size include from `vendor/lineage` | `vendor/cipher/config/BoardConfigReservedSize.mk` |
+| LineageSDK / Aperture / FM as hard dependencies | optional, guarded by repo presence |
+| `BuildFingerprint`/`BuildDesc` keys | AOSP `BUILD_FINGERPRINT` + `PRIVATE_BUILD_DESC` |
+| Cipher flags don't exist at all | `CIPHER_*` flags wired in `cipher_miatoll.mk` |
+
+Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
+`frameworks/av`) is used as-is from the LineageOS-side trees.
+
+
 * Dependencies point at your own trees:
   `Saamitk/android_vendor_xiaomi_miatoll` (`17`) for blobs,
   `Saamitk/Skynet` (`main`) as `kernel/xiaomi/sm6250`, the two
@@ -335,6 +357,13 @@ the signing keys changed.
   `hardware/dolby/dolby.mk`; `audio/audio_effects.xml` now also carries the
   `dvl` library and the `dlb_*_listener` effects the DAX UI needs.
 * The kernel is built rootless (`--no-ksu`): no BakaSU/KernelSU, no SUSFS.
+* `hardware/xiaomi` is the upstream LineageOS tree again (`lineage-24.0`), not the
+  fork — it provides the fingerprint AIDL service
+  (`android.hardware.biometrics.fingerprint-service.xiaomi`) and the sensors
+  multihal this device already lists.
+* `hardware/sony/timekeep` is wired in (`TimeKeep` app + `timekeep` binary +
+  its sepolicy) because atoll's RTC is read-only; without it the clock drifts
+  backwards after every reboot.
 * MIUI camera is a first-class part of the build (`device.mk` + `BoardConfig.mk`
   of `device/xiaomi/miuicamera-miatoll`) instead of a dangling
   `inherit-product-if-exists`.

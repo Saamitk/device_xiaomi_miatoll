@@ -210,6 +210,16 @@ ifneq ($(wildcard device/qcom/sepolicy_vndr/SEPolicy.mk),)
 include device/qcom/sepolicy_vndr/SEPolicy.mk
 endif
 
+# LineageOS hardware helpers used by this device:
+#  * hardware/xiaomi  -- Xiaomi HALs (fingerprint, sensors multihal, touch)
+#  * hardware/sony/timekeep -- keeps time across reboots, atoll's RTC is RO
+ifneq ($(wildcard hardware/xiaomi/sepolicy/SEPolicy.mk),)
+include hardware/xiaomi/sepolicy/SEPolicy.mk
+endif
+ifneq ($(wildcard hardware/sony/timekeep/sepolicy/SEPolicy.mk),)
+include hardware/sony/timekeep/sepolicy/SEPolicy.mk
+endif
+
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
 
 # Updater
