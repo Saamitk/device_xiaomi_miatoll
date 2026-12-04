@@ -82,6 +82,10 @@ ensure_projects() {
         log "syncing missing projects: ${missing[*]}"
         repo sync -j"${SYNC_JOBS}" "${missing[@]}" || \
             die "could not sync ${missing[*]}"
+        # soong caches the Android.bp file list, so a freshly synced repo is not
+        # scanned until that cache is dropped (new modules read as undefined)
+        rm -rf "${TREE}/out/.module_paths"
+        log "dropped out/.module_paths so soong rescans Android.bp files"
     fi
 }
 
