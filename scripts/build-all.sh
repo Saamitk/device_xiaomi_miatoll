@@ -55,6 +55,36 @@ die() { printf '\n\033[1;31m!! %s\033[0m\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # ---------------------------------------------------------------- prep --------
+# The local manifest only gets installed by 'prep', and repos added to it later
+# are not fetched by an incremental 'm bacon'. Install it and sync the projects
+# whose marker file is missing, so 'build' stays self-sufficient.
+ensure_projects() {
+    local mf=".repo/local_manifests/00-miatoll.xml"
+    mkdir -p .repo/local_manifests
+    if ! cmp -s "${DEVICE_DIR}/local_manifests/miatoll.xml" "$mf"; then
+        cp "${DEVICE_DIR}/local_manifests/miatoll.xml" "$mf"
+        log "installed local manifest"
+    fi
+    local missing=()
+    local entry path marker
+    for entry in \
+        "vendor/qcom/opensource/interfaces:display/config/2.0/Android.bp" \
+        "vendor/dolby:Android.bp" \
+        "hardware/sony/timekeep:timekeep.cpp" \
+        "device/xiaomi/miuicamera-miatoll:Android.mk"; do
+        path="${entry%%:*}"
+        marker="${entry#*:}"
+        if [[ ! -e "${path}/${marker}" && ! -e "${path}/${marker%.*}.bp" ]]; then
+            missing+=("$path")
+        fi
+    done
+    if ((${#missing[@]})); then
+        log "syncing missing projects: ${missing[*]}"
+        repo sync -j"${SYNC_JOBS}" "${missing[@]}" || \
+            die "could not sync ${missing[*]}"
+    fi
+}
+
 stage_prep() {
     have git || die "install git"
     mkdir -p "$TREE"
@@ -401,6 +431,8 @@ stage_build() {
             die "no kernel image -- run 'kernel' first (or SKIP_KERNEL_CHECK=1 to compile in parallel)"
         fi
     fi
+
+    ensure_projects
 
     # the CAF kernel header wrappers need generated_kernel_header_defaults to
     # exist before soong analyses Android.bp files
