@@ -688,6 +688,18 @@ stage_build() {
         log "published kernel headers to vendor/miatoll-kernel-headers/include"
     fi
 
+    # Make still looks for $(PRODUCT_OUT)/kernel (target-files packaging, license
+    # metadata, and the vintf kernel_version rule when enforcement is on), and
+    # CipherOS ships no kernel.mk to create it. Seed it from the prebuilt kernel;
+    # an existing file with no rule is fine for both make and ninja.
+    local kout="${TREE}/out/target/product/miatoll"
+    local kimg="${DEVICE_DIR}/prebuilt/Image"
+    if [[ -f "$kimg" && ! -f "${kout}/kernel" ]]; then
+        mkdir -p "$kout"
+        cp "$kimg" "${kout}/kernel"
+        log "seeded out/target/product/miatoll/kernel from prebuilt/Image"
+    fi
+
     if have ccache; then
         export USE_CCACHE=1
         export CCACHE_EXEC="$(command -v ccache)"

@@ -57,6 +57,18 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
      $(call find-copy-subdir-files,*,$(LOCAL_PATH)/audio/,$(TARGET_COPY_OUT_VENDOR)/etc)
 
+# CipherOS' build/make carries no core/tasks/kernel.mk (LineageOS keeps the inline
+# kernel glue in vendor/lineage/build/tasks), so nothing installs
+# $(PRODUCT_OUT)/kernel, while build/make/core/Makefile still reaches for it:
+# obj/PACKAGING/check_vintf_all_intermediates/kernel_version.txt depends on
+# $(firstword $(INSTALLED_KERNEL_TARGET)), and ninja then fails with
+#   "'out/target/product/miatoll/kernel', needed by '.../kernel_version.txt',
+#    missing and no known rule to make it".
+# The kernel here is a prebuilt 4.14 Image consumed directly by the boot image, so
+# the OTA-time kernel version enforcement is meaningless: Makefile offers exactly
+# this switch (option 4 in its own diagnostic) to skip that block.
+PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
+
 # Vendor mountpoints
 # hardware/qcom-caf/common declares these as LineageOS "mkdir" Soong modules.
 # CipherOS' build/soong has no such module type (Lineage's build/soong/mkdir
