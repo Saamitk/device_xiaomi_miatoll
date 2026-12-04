@@ -284,7 +284,7 @@ PYEOF
     fi
     cat >> "$f" <<'BPEOF'
 
---- added by device/xiaomi/miatoll (CipherOS) -------------------------------
+// --- added by device/xiaomi/miatoll (CipherOS) -----------------------------
 // CAF repos use defaults: ["generated_kernel_header_defaults"]; CipherOS maps
 // qti_kernel_headers/generated_kernel_headers to device_kernel_headers in
 // build/soong/cc/cc.go. device_kernel_headers comes from build/soong itself and
