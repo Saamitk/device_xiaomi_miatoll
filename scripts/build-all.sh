@@ -469,9 +469,9 @@ patch_blueprint_remote_binding() {
     local dir="${TREE}/build/blueprint"
     [[ -d "$dir" ]] || { log "no build/blueprint -- skipping"; return 0; }
     local files out
-    files="$(grep -rl 'remote_enabled' "$dir" --include=*.go 2>/dev/null || true)"
+    files="$(grep -rl 'remote_' "$dir" --include=*.go 2>/dev/null || true)"
     if [[ -z "$files" ]]; then
-        log "blueprint emits no remote_enabled binding"
+        log "blueprint writes no remote rule bindings"
         return 0
     fi
     # shellcheck disable=SC2086
@@ -479,17 +479,25 @@ patch_blueprint_remote_binding() {
 import re
 import sys
 
-# Only touch string literals: the key is written out as text, so a "#" prefix
-# turns the emitted line into a ninja comment. Identifiers are left alone so the
-# Go source still compiles.
-pattern = re.compile(r'"([^"\n]*)remote_enabled([^"\n]*)"')
+# soong tags rules for remote execution (BuildParams.Remote / .Remote()), and
+# blueprint serialises that as extra rule bindings: remote_enabled,
+# remote_platform_ref, remote_timeout, ... The prebuilt ninja in this tree only
+# accepts the reserved rule bindings and dies on the first of them, so comment
+# each one out: a "#" makes the emitted line a ninja comment, which is legal
+# anywhere, and it is added inside the string literal only, so the Go source
+# still compiles and pool names such as "remote_pool" are left alone.
+literal = re.compile(r'"((?:[^"\\]|\\.)*)"|`([^`]*)`')
+binding = re.compile(r'(?m)^(\s*)(remote_[a-z0-9_]+)(\s*=)')
+
+def comment(m):
+    body = m.group(1) if m.group(1) is not None else m.group(2)
+    quoted = '"' if m.group(1) is not None else "`"
+    return quoted + binding.sub(r'\1#\2\3', body) + quoted
+
 changed = []
 for path in sys.argv[1:]:
     src = open(path).read()
-    if "#remote_enabled" in src:
-        continue
-    new_src = pattern.sub(
-        lambda m: '"' + m.group(1) + "#remote_enabled" + m.group(2) + '"', src)
+    new_src = literal.sub(comment, src)
     if new_src != src:
         open(path, "w").write(new_src)
         changed.append(path)
@@ -497,10 +505,10 @@ print("\n".join(changed))
 PYEOF
 )"
     if [[ -n "$out" ]]; then
-        log "patched build/blueprint (remote_enabled is emitted as a comment)"
+        log "patched build/blueprint (remote rule bindings emitted as comments)"
         printf '%s\n' "$out"
     else
-        log "blueprint remote_enabled already neutralised"
+        log "blueprint remote rule bindings already neutralised"
     fi
 }
 
