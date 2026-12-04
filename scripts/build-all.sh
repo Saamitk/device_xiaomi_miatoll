@@ -521,12 +521,10 @@ PYEOF
 # remoting could not work anyway.
 patch_soong_remote_exec() {
     local f="${TREE}/build/soong/android/rule_builder.go"
-    [[ -f "$f" ]] || { log "no build/soong -- skipping"; return 0; }
-    if grep -q 'Patched for device/xiaomi/miatoll: keep rules local' "$f"; then
-        log "soong remote bindings already disabled"
-        return 0
-    fi
-    python3 - "$f" <<'PYEOF'
+
+    # 1) RuleBuilder.Remote() is used by python, proto and genrule rules.
+    if [[ -f "$f" ]] && ! grep -q 'Patched for device/xiaomi/miatoll: keep rules local' "$f"; then
+        python3 - "$f" <<'PYEOF'
 import sys
 path = sys.argv[1]
 src = open(path).read()
@@ -535,10 +533,37 @@ if sig not in src:
     raise SystemExit("Remote() signature not found -- soong changed")
 src = src.replace(sig, sig + "\t// Patched for device/xiaomi/miatoll: keep rules local.\n\treturn r\n", 1)
 open(path, "w").write(src)
-print("inserted early return in RuleBuilder.Remote()")
+print("RuleBuilder.Remote() now returns immediately")
 PYEOF
-    log "patched build/soong/android/rule_builder.go (remote rule bindings disabled)"
-    rm -f "${TREE}/out/soong/.soong_build_text" 2>/dev/null || true
+        log "patched build/soong/android/rule_builder.go (RuleBuilder.Remote is a no-op)"
+    elif [[ -f "$f" ]]; then
+        log "soong RuleBuilder.Remote already disabled"
+    fi
+
+    # 2) BuildParams literals in cc/java/python/rust set Remote: directly, which
+    #    bypasses Remote() and still makes blueprint emit remote_* rule bindings.
+    local hits
+    hits="$(grep -rlE '^[[:space:]]*(Remote|RemotePlatform|RemoteTimeout):' \
+        "${TREE}/build/soong" --include=*.go 2>/dev/null \
+        | grep -v '_test\.go$' | grep -v '/android/metrics\.go$' || true)"
+    if [[ -z "$hits" ]]; then
+        log "soong Remote fields already cleared"
+        return 0
+    fi
+    # shellcheck disable=SC2086
+    python3 - $hits <<'PYEOF'
+import re
+import sys
+
+field = re.compile(r'(?m)^[ \t]*(Remote|RemotePlatform|RemoteTimeout):[^\n]*\n')
+for path in sys.argv[1:]:
+    src = open(path).read()
+    new_src = field.sub('', src)
+    if new_src != src:
+        open(path, "w").write(new_src)
+        print("cleared Remote fields in", path)
+PYEOF
+    log "cleared Remote fields in build/soong (no rule is tagged remote any more)"
 }
 
 # hardware/xiaomi's XiaomiEuicc phony requires the LineageOS EuiccPolicy app
