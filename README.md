@@ -467,3 +467,18 @@ build of miatoll. Check them when you update/port:
 - The CipherOS Project
 - [arshad-jamil33](https://github.com/arshad-jamil33) for the miatoll vendor/kernel/hardware repos
 - All miatoll maintainers and contributors
+
+### Vendored shims (not from a synced repo)
+
+`protobuf-compat/` and `compat/` carry the few prebuilts and VNDK shims the QTI
+blobs in `vendor/xiaomi/miatoll` link against, because CipherOS does not sync
+LineageOS' `hardware/lineage/compat` (it clashes with CipherOS on the 21.12
+protobuf vendorcompat modules):
+
+| module | why |
+| --- | --- |
+| `libprotobuf-cpp-{full,lite}-3.9.1-vendorcompat` | blobs were built against protobuf 3.9.1; CipherOS only ships 21.12 |
+| `libcrypto_shim`, `libinput_shim`, `libpiex_shim`, `libtinyxml2-v34`, `libui-v34` | VNDK shims the vendor blobs link |
+
+All three (module list, sources, prebuilts) are taken from
+`LineageOS/android_hardware_lineage_compat` @ `lineage-24.0`.

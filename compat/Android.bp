@@ -1,0 +1,118 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+// VNDK shims required by the QTI blobs in vendor/xiaomi/miatoll:
+// libcrypto_shim, libinput_shim, libpiex_shim, libtinyxml2-v34, libui-v34.
+//
+// LineageOS keeps these in hardware/lineage/compat, but that repo cannot simply
+// be synced on CipherOS: it defines libprotobuf-cpp-{full,lite}-21.12-vendorcompat
+// which CipherOS already ships via prebuilts/misc/protobuf_vendorcompat (duplicate
+// module), and it builds its own copies of several android.hidl/android.hardware
+// interface libraries. Only the modules this device actually links are vendored
+// here, with the definitions, sources and VNDK v34 prebuilts taken verbatim from
+// LineageOS/android_hardware_lineage_compat (lineage-24.0).
+//
+// The device/xiaomi/miatoll soong namespace is imported by
+// vendor/xiaomi/miatoll's own Android.bp, so these are visible to the blobs.
+//
+
+cc_library {
+    name: "libcrypto_shim",
+    srcs: [
+        "libcrypto/cbs.c",
+    ],
+    system_ext_specific: true,
+    vendor_available: true,
+}
+
+cc_library {
+    name: "libinput_shim",
+    srcs: [
+        "libinput/android_view_KeyEvent.cpp",
+        "libinput/Input.cpp",
+    ],
+    include_dirs: [
+        "frameworks/native/include",
+        "frameworks/native/libs/ui/include",
+    ],
+    shared_libs: [
+        "libandroid_runtime",
+        "libinput",
+    ],
+    compile_multilib: "64",
+    system_ext_specific: true,
+}
+
+cc_library_shared {
+    name: "libpiex_shim",
+    shared_libs: ["libpiex"],
+    srcs: ["libpiex/piex_shim.cpp"],
+    vendor: true,
+}
+
+cc_prebuilt_library_shared {
+    name: "libtinyxml2-v34",
+    vendor: true,
+    strip: {
+        none: true,
+    },
+    shared_libs: [
+        "liblog",
+        "libc++",
+        "libc",
+        "libm",
+        "libdl",
+    ],
+    target: {
+        android_arm: {
+            srcs: ["vndk/v34/arm/libtinyxml2-v34.so"],
+        },
+        android_arm64: {
+            srcs: ["vndk/v34/arm64/libtinyxml2-v34.so"],
+        },
+    },
+    compile_multilib: "both",
+}
+
+cc_prebuilt_library_shared {
+    name: "libui-v34",
+    vendor: true,
+    strip: {
+        none: true,
+    },
+    shared_libs: [
+        "android.hardware.graphics.common-V7-ndk",
+        "android.hardware.graphics.allocator-V2-ndk",
+        "android.hardware.graphics.allocator@2.0",
+        "android.hardware.graphics.allocator@3.0",
+        "android.hardware.graphics.allocator@4.0",
+        "android.hardware.graphics.common@1.2",
+        "android.hardware.graphics.mapper@2.0",
+        "android.hardware.graphics.mapper@2.1",
+        "android.hardware.graphics.mapper@3.0",
+        "android.hardware.graphics.mapper@4.0",
+        "libbase",
+        "libbinder_ndk",
+        "libcutils",
+        "libgralloctypes",
+        "libhidlbase",
+        "libsync",
+        "libutils",
+        "liblog",
+        "libvndksupport",
+        "libc++",
+        "libc",
+        "libm",
+        "libdl",
+    ],
+    target: {
+        android_arm: {
+            srcs: ["vndk/v34/arm/libui-v34.so"],
+        },
+        android_arm64: {
+            srcs: ["vndk/v34/arm64/libui-v34.so"],
+        },
+    },
+    compile_multilib: "both",
+}

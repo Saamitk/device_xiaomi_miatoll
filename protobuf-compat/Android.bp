@@ -1,0 +1,58 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+// The QTI blobs in vendor/xiaomi/miatoll (unnhal-acc-adreno et al) were built
+// against protobuf 3.9.1 and need that exact ABI:
+//
+//     libprotobuf-cpp-full-3.9.1-vendorcompat
+//     libprotobuf-cpp-lite-3.9.1-vendorcompat
+//
+// LineageOS keeps them in hardware/lineage/compat, but that repo also defines
+// the 21.12 variants, which CipherOS already provides through
+// prebuilts/misc/protobuf_vendorcompat (importing both is a duplicate module
+// error). Only the 3.9.1 prebuilts are vendored here; the .so files are the
+// ones from LineageOS/android_hardware_lineage_compat (lineage-24.0), kept at
+// their original stem so the blobs' DT_NEEDED entries resolve.
+//
+// This file lives in the device/xiaomi/miatoll soong namespace, which
+// vendor/xiaomi/miatoll's own Android.bp imports.
+//
+
+cc_prebuilt_library_shared {
+    name: "libprotobuf-cpp-full-3.9.1-vendorcompat",
+    stem: "libprotobuf-cpp-full-3.9.1",
+    ignore_max_page_size: true,
+    vendor: true,
+    strip: {
+        none: true,
+    },
+    compile_multilib: "both",
+    target: {
+        android_arm64: {
+            srcs: ["arm64/libprotobuf-cpp-full-3.9.1.so"],
+        },
+        android_arm: {
+            srcs: ["arm/libprotobuf-cpp-full-3.9.1.so"],
+        },
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "libprotobuf-cpp-lite-3.9.1-vendorcompat",
+    stem: "libprotobuf-cpp-lite-3.9.1",
+    ignore_max_page_size: true,
+    vendor: true,
+    strip: {
+        none: true,
+    },
+    compile_multilib: "both",
+    target: {
+        android_arm64: {
+            srcs: ["arm64/libprotobuf-cpp-lite-3.9.1.so"],
+        },
+        android_arm: {
+            srcs: ["arm/libprotobuf-cpp-lite-3.9.1.so"],
+        },
+    },
+}
