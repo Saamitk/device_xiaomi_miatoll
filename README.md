@@ -488,3 +488,13 @@ and only a root-namespace module is visible to all of them.
 
 Module list, sources and prebuilts are taken from
 `LineageOS/android_hardware_lineage_compat` @ `lineage-24.0`.
+
+### `scripts/check-deps.sh`
+
+soong reports undefined modules one build at a time. This walks every
+`Android.bp` in the tree and prints, in one go, which of the modules the miatoll
+blobs link are defined nowhere:
+
+```bash
+TREE=~/cipher bash scripts/check-deps.sh
+```
