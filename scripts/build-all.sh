@@ -325,11 +325,42 @@ PYEOF
     log "removed stale kernel header block from vendor/cipher/build/soong"
 }
 
+# build/soong/Android.bp defines device_kernel_headers as vendor-only. CipherOS'
+# cc/cc.go rewrites every header_libs entry named "generated_kernel_headers" or
+# "qti_kernel_headers" to "device_kernel_headers", so platform modules that ask
+# for kernel headers (hardware/xiaomi's libudfps_extension.xiaomi, for instance)
+# fail with "missing variant: os:android". Make the module vendor_available so it
+# gets a platform variant too; it is header-only, so nothing else changes.
+patch_device_kernel_headers() {
+    local f="${TREE}/build/soong/Android.bp"
+    [[ -f "$f" ]] || { log "no build/soong/Android.bp -- skipping"; return 0; }
+    python3 - "$f" <<'PYEOF'
+import re, sys
+path = sys.argv[1]
+src = open(path).read()
+m = re.search(r'kernel_headers\s*\{[^}]*?name:\s*"device_kernel_headers"[^}]*?\}', src, re.S)
+if not m:
+    print("no device_kernel_headers block found")
+    sys.exit(0)
+block = m.group(0)
+if "vendor_available: true" in block:
+    print("already vendor_available")
+    sys.exit(0)
+new = block.replace("vendor: true,", "vendor_available: true,")
+if new == block:
+    new = block.replace('name: "device_kernel_headers",',
+                        'name: "device_kernel_headers",\n    vendor_available: true,')
+open(path, "w").write(src[:m.start()] + new + src[m.end():])
+print("patched")
+PYEOF
+}
+
 stage_patch() {
     patch_dolby_codecs
     patch_vendor_mkdir
     patch_export_cflags_select
     patch_cipher_kernel_headers
+    patch_device_kernel_headers
 }
 
 # --------------------------------------------------------------- build --------
