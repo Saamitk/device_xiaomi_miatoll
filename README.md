@@ -81,12 +81,14 @@ repo sync -c -j4 --force-sync --optimized-fetch --no-tags \
 
 ```bash
 . build/envsetup.sh
-lunch cipher_miatoll-cp4a-userdebug
+lunch cipher_miatoll-cp4a-user
 m bacon -j$(nproc --all)
 ```
 
-Other available lunch targets: `cipher_miatoll-cp4a-user`,
-`cipher_miatoll-cp4a-eng`.
+This is a **vanilla, `-user`** build: `CIPHER_GAPPS := false` and
+`CIPHER_MAINTAINER := Saamitk` in `cipher_miatoll.mk`. Lunch targets:
+`cipher_miatoll-cp4a-user` (release), `cipher_miatoll-cp4a-userdebug` and
+`cipher_miatoll-cp4a-eng` (debugging).
 
 ### Kernel (SKYNET)
 
@@ -181,10 +183,10 @@ All flags live in [`cipher_miatoll.mk`](cipher_miatoll.mk):
 |------|-------|------|
 | `TARGET_FACE_UNLOCK_SUPPORTED` | `true` | ParanoidSense face unlock |
 | `CIPHER_BLUR` | `true` | Background blur |
-| `CIPHER_MAINTAINER` | `KimChi` | Maintainer shown in Settings |
+| `CIPHER_MAINTAINER` | `Saamitk` | Maintainer shown in Settings |
 | `CIPHER_BATTERY` / `CIPHER_SCREEN` | `5020` / `6.67` | Shown in Settings > About device |
 | `CIPHER_OFFICIAL` | `false` | Flip to `true` for official builds |
-| `CIPHER_GAPPS` | `false` | Build with GApps via `CIPHER_GAPPS=true` |
+| `CIPHER_GAPPS` | `false` | Vanilla (no GApps); build GApps with `CIPHER_GAPPS=true` |
 
 `TARGET_BOOT_ANIMATION_RES := 1080` is set as well, so the CipherOS boot
 animation is picked at the correct resolution.
@@ -288,7 +290,7 @@ ccache -M 50G -F 0
 ```bash
 cd "$TREE"
 . build/envsetup.sh
-lunch cipher_miatoll-cp4a-userdebug
+lunch cipher_miatoll-cp4a-user
 m bacon -j$(nproc --all)
 ```
 

@@ -20,7 +20,8 @@
 #   CLANG_DIR=~/bin/clang    proton-clang checkout      (default: ~/bin/clang)
 #   DEVICE_REPO=<git url>    device tree to clone       (default: Saamitk/device_xiaomi_miatoll)
 #   DEVICE_BRANCH=17         device tree branch
-#   CIPHER_GAPPS=true        build with GApps
+#   LUNCH_TARGET=...         default: cipher_miatoll-cp4a-user
+#   CIPHER_GAPPS=true        build with GApps (default: vanilla)
 #   CIPHER_OFFICIAL=true     maintainer/official build
 
 set -euo pipefail
@@ -41,7 +42,7 @@ DEVICE_REPO="${DEVICE_REPO:-https://github.com/Saamitk/device_xiaomi_miatoll.git
 DEVICE_BRANCH="${DEVICE_BRANCH:-17}"
 MANIFEST_URL="${MANIFEST_URL:-https://github.com/CipherOS/android_manifest.git}"
 MANIFEST_BRANCH="${MANIFEST_BRANCH:-seventeen}"
-LUNCH_TARGET="${LUNCH_TARGET:-cipher_miatoll-cp4a-userdebug}"
+LUNCH_TARGET="${LUNCH_TARGET:-cipher_miatoll-cp4a-user}"
 DEVICE_DIR="${TREE}/device/xiaomi/miatoll"
 MEDIA_XML="${TREE}/hardware/qcom-caf/sm8150/media/conf_files/atoll/media_codecs.xml"
 

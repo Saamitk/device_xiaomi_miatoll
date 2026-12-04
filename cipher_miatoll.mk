@@ -48,7 +48,7 @@ TARGET_FACE_UNLOCK_SUPPORTED := true
 CIPHER_BLUR := true
 
 # Maintainer name shown in Settings
-CIPHER_MAINTAINER := KimChi
+CIPHER_MAINTAINER := Saamitk
 
 # Device info shown in Settings > About device
 CIPHER_BATTERY := 5020
