@@ -88,8 +88,9 @@ stage_prep() {
     repo sync -c -j"$SYNC_JOBS" --force-sync --no-clone-bundle --no-tags --prune
 
     log "synced. key paths:"
-    for p in vendor/xiaomi/miatoll vendor/dolby kernel/xiaomi/sm6250 \
-             hardware/xiaomi hardware/sony/timekeep \
+    for p in vendor/xiaomi/miatoll vendor/xiaomi/miuicamera-miatoll \
+             device/xiaomi/miuicamera-miatoll vendor/dolby \
+             kernel/xiaomi/sm6250 hardware/xiaomi hardware/sony/timekeep \
              hardware/qcom-caf/sm8150/media; do
         if [[ -e "$p" ]]; then echo "  ok   $p"; else echo "  MISSING $p"; fi
     done

@@ -45,6 +45,13 @@
   <project path="hardware/sony/timekeep"
            name="LineageOS/android_hardware_sony_timekeep"
            remote="github" revision="lineage-24.0" />
+  <!-- MIUI camera (device tree + prebuilt blobs) -->
+  <project path="device/xiaomi/miuicamera-miatoll"
+           name="Saamitk/android_device_xiaomi_miuicamera-miatoll"
+           remote="github" revision="17" />
+  <project path="vendor/xiaomi/miuicamera-miatoll"
+           name="Saamitk/android_vendor_xiaomi_miuicamera-miatoll"
+           remote="github" revision="17" />
   <!-- Dolby Atmos / Dolby Audio codecs, wrapped up as vendor/dolby -->
   <project path="vendor/dolby"
            name="AndroidOne-Experience/vendor_dolby"
