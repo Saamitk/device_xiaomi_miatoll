@@ -113,6 +113,11 @@
            name="LineageOS/android_external_json-c"
            remote="github" revision="lineage-24.0" />
   <!-- libwfdaac_vendor: the WFD blobs (libwfdmmsrc_proprietary) link it -->
+  <!-- CAF telephony: telephony-ext (in the bootclasspath) plus the IMS pieces
+       device.mk already installs (ims-ext-common, qti-telephony-hidl-wrapper) -->
+  <project path="vendor/codeaurora/telephony"
+           name="LineageOS/android_vendor_codeaurora_telephony"
+           remote="github" revision="lineage-24.0" />
   <project path="vendor/qcom/opensource/wfd-commonsys"
            name="LineageOS/android_vendor_qcom_opensource_wfd-commonsys"
            remote="github" revision="lineage-24.0" />

@@ -98,6 +98,7 @@ ensure_projects() {
         "vendor/qcom/opensource/interfaces:display/config/2.0/Android.bp" \
         "external/json-c:json_object.c" \
         "vendor/qcom/opensource/wfd-commonsys:libaac/Android.bp" \
+        "vendor/codeaurora/telephony:internal/Android.bp" \
         "vendor/dolby:" \
         "hardware/sony/timekeep:" \
         "device/xiaomi/miuicamera-miatoll:" \
