@@ -471,7 +471,7 @@ build of miatoll. Check them when you update/port:
 ### Vendored shims (not from a synced repo)
 
 `protobuf-compat/` and `compat/` carry the few prebuilts and VNDK shims the QTI
-blobs in `vendor/xiaomi/miatoll` link against, because CipherOS does not sync
+blobs in `vendor/xiaomi/miatoll` and the Dolby blobs link against, because CipherOS does not sync
 LineageOS' `hardware/lineage/compat` (it clashes with CipherOS on the 21.12
 protobuf vendorcompat modules):
 
@@ -479,6 +479,12 @@ protobuf vendorcompat modules):
 | --- | --- |
 | `libprotobuf-cpp-{full,lite}-3.9.1-vendorcompat` | blobs were built against protobuf 3.9.1; CipherOS only ships 21.12 |
 | `libcrypto_shim`, `libinput_shim`, `libpiex_shim`, `libtinyxml2-v34`, `libui-v34` | VNDK shims the vendor blobs link |
+| `libavservices_minijail_vendor`, `libcodec2_shim`, `libstagefright_foundation-v33` | needed by the Dolby blobs |
 
-All three (module list, sources, prebuilts) are taken from
+Both directories are staged by the scripts into `vendor/miatoll-compat/`, whose
+`Android.bp` is generated from the `modules-*.bp.in` files: the shims are linked
+from several soong namespaces (`vendor/xiaomi/miatoll`, `vendor/dolby/prebuilts`)
+and only a root-namespace module is visible to all of them.
+
+Module list, sources and prebuilts are taken from
 `LineageOS/android_hardware_lineage_compat` @ `lineage-24.0`.
