@@ -13,7 +13,10 @@ TARGET_CPU_ABI2 :=
 TARGET_CPU_VARIANT := cortex-a76
 
 TARGET_2ND_ARCH := arm
-TARGET_2ND_ARCH_VARIANT := armv8-2a
+# 32-bit variant: armv8-2a is rejected by current build/make
+# ("Incorrect TARGET_2ND_ARCH_VARIANT, armv8-2a. Use armv8-a instead.").
+# LineageOS' sm6250-common uses armv8-a for the same SoC.
+TARGET_2ND_ARCH_VARIANT := armv8-a
 TARGET_2ND_CPU_ABI := armeabi-v7a
 TARGET_2ND_CPU_ABI2 := armeabi
 TARGET_2ND_CPU_VARIANT := cortex-a76
