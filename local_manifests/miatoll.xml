@@ -102,6 +102,11 @@
            name="LineageOS/android_device_qcom_sepolicy_vndr"
            remote="github" revision="lineage-24.0-legacy-um" />
 
+  <!-- QTI display HAL interfaces: vendor.display.config@2.0 (needed by the
+       WFD/display config stack and by the vendor blobs) and friends -->
+  <project path="vendor/qcom/opensource/interfaces"
+           name="LineageOS/android_vendor_qcom_opensource_interfaces"
+           remote="github" revision="lineage-24.0" />
   <project path="vendor/qcom/opensource/commonsys/display"
            name="LineageOS/android_vendor_qcom_opensource_display-commonsys"
            remote="github" revision="lineage-24.0" />
