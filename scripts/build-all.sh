@@ -179,9 +179,69 @@ PYEOF
     log "patched"
 }
 
+# Some Lineage CAF repos put a select() into export_cflags, e.g.
+#   export_cflags: select(soong_config_variable("qtidisplay", "..."), {...}),
+# AOSP's soong only allows select() in properties it marks configurable, so the
+# bootstrap dies with 'can't assign select statement to non-configurable
+# property "export_cflags"'. Nothing on this device sets SOONG_CONFIG_qtidisplay,
+# so every one of those selects already resolves to its ``default`` (empty) -
+# replacing the expression with [] keeps the build identical.
+patch_export_cflags_select() {
+    python3 - "$TREE" <<'PYEOF'
+import glob, os, sys
+
+tree = sys.argv[1]
+roots = [os.path.join(tree, "hardware/qcom-caf"), os.path.join(tree, "vendor/qcom")]
+
+
+def fix(path):
+    src = open(path).read()
+    if "export_cflags:" not in src:
+        return False
+    out, i, changed = [], 0, False
+    while True:
+        j = src.find("export_cflags:", i)
+        if j < 0:
+            out.append(src[i:])
+            break
+        out.append(src[i:j])
+        k, depth = j + len("export_cflags:"), 0
+        while k < len(src):
+            c = src[k]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+            elif c == "," and depth <= 0:
+                break
+            k += 1
+        seg = src[j:k]
+        if "select(" in seg:
+            out.append("export_cflags: []")
+            changed = True
+        else:
+            out.append(seg)
+        i = k
+    if changed:
+        open(path, "w").write("".join(out))
+    return changed
+
+
+count = 0
+for root in roots:
+    for path in glob.glob(os.path.join(root, "**", "Android.bp"), recursive=True):
+        if fix(path):
+            count += 1
+            print("  patched " + os.path.relpath(path, tree))
+print("  %d file(s) patched" % count)
+PYEOF
+    log "export_cflags select() handled"
+}
+
 stage_patch() {
     patch_dolby_codecs
     patch_vendor_mkdir
+    patch_export_cflags_select
 }
 
 # --------------------------------------------------------------- build --------
