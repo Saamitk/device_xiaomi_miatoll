@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+# One-shot build helper for CipherOS 17 on miatoll.
+#
+# Usage (from anywhere):
+#   bash scripts/build-all.sh prep     # repo init + device tree + local manifest + repo sync
+#   bash scripts/build-all.sh kernel   # build SKYNET -> device/xiaomi/miatoll/prebuilt/Image
+#   bash scripts/build-all.sh patch    # register the Dolby codecs in media_codecs.xml
+#   bash scripts/build-all.sh build    # lunch + m bacon
+#   bash scripts/build-all.sh all      # prep + kernel + patch + build
+#
+# Everything is resumable: re-running a stage skips what is already done.
+#
+# Environment overrides:
+#   TREE=~/cipher            source root                (default: ~/cipher)
+#   JOBS=$(nproc)            parallelism
+#   CLANG_DIR=~/bin/clang    proton-clang checkout      (default: ~/bin/clang)
+#   DEVICE_REPO=<git url>    device tree to clone       (default: Saamitk/device_xiaomi_miatoll)
+#   DEVICE_BRANCH=17         device tree branch
+#   CIPHER_GAPPS=true        build with GApps
+#   CIPHER_OFFICIAL=true     maintainer/official build
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEVICE_TREE="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+if [[ -d "${DEVICE_TREE}/../../../.repo" ]]; then
+    TREE="${TREE:-$(cd "${DEVICE_TREE}/../../.." && pwd)}"
+else
+    TREE="${TREE:-$HOME/cipher}"
+fi
+
+JOBS="${JOBS:-$(nproc --all)}"
+CLANG_DIR="${CLANG_DIR:-$HOME/bin/clang}"
+DEVICE_REPO="${DEVICE_REPO:-https://github.com/Saamitk/device_xiaomi_miatoll.git}"
+DEVICE_BRANCH="${DEVICE_BRANCH:-17}"
+MANIFEST_URL="${MANIFEST_URL:-https://github.com/CipherOS/android_manifest.git}"
+MANIFEST_BRANCH="${MANIFEST_BRANCH:-seventeen}"
+LUNCH_TARGET="${LUNCH_TARGET:-cipher_miatoll-cp4a-userdebug}"
+DEVICE_DIR="${TREE}/device/xiaomi/miatoll"
+MEDIA_XML="${TREE}/hardware/qcom-caf/sm8150/media/conf_files/atoll/media_codecs.xml"
+
+log() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
+die() { printf '\n\033[1;31m!! %s\033[0m\n' "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# ---------------------------------------------------------------- prep --------
+stage_prep() {
+    have git || die "install git"
+    mkdir -p "$TREE"
+    cd "$TREE"
+
+    if ! have repo; then
+        log "installing the repo launcher into ~/bin"
+        mkdir -p "$HOME/bin"
+        curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo \
+            -o "$HOME/bin/repo"
+        chmod a+x "$HOME/bin/repo"
+        export PATH="$HOME/bin:$PATH"
+    fi
+
+    if [[ ! -d .repo ]]; then
+        log "repo init $MANIFEST_BRANCH"
+        repo init -u "$MANIFEST_URL" -b "$MANIFEST_BRANCH" --git-lfs
+    fi
+
+    if [[ ! -f "${DEVICE_DIR}/cipher_miatoll.mk" ]]; then
+        log "cloning the device tree ($DEVICE_BRANCH)"
+        mkdir -p device/xiaomi
+        git clone -b "$DEVICE_BRANCH" "$DEVICE_REPO" "$DEVICE_DIR"
+    fi
+
+    log "installing the local manifest"
+    mkdir -p .repo/local_manifests
+    cp "${DEVICE_DIR}/local_manifests/miatoll.xml" \
+       .repo/local_manifests/00-miatoll.xml
+
+    log "repo sync -j${JOBS} (this is the long one)"
+    repo sync -c -j"$JOBS" --force-sync --no-clone-bundle --no-tags --prune
+
+    log "synced. key paths:"
+    for p in vendor/xiaomi/miatoll vendor/xiaomi/miuicamera-miatoll \
+             device/xiaomi/miuicamera-miatoll vendor/dolby \
+             kernel/xiaomi/sm6250 hardware/qcom-caf/sm8150/media; do
+        if [[ -e "$p" ]]; then echo "  ok   $p"; else echo "  MISSING $p"; fi
+    done
+}
+
+# -------------------------------------------------------------- kernel --------
+stage_kernel() {
+    local kdir="${TREE}/kernel/xiaomi/sm6250"
+    [[ -d "$kdir" ]] || die "no kernel at $kdir -- run 'prep' first"
+    [[ -f "$kdir/Makefile" ]] || die "$kdir is not a kernel source tree"
+
+    if [[ ! -x "${CLANG_DIR}/bin/clang" ]]; then
+        log "fetching proton-clang into $CLANG_DIR"
+        git clone --depth 1 https://github.com/kdrag0n/proton-clang.git "$CLANG_DIR"
+    fi
+
+    cd "$kdir"
+    log "building SKYNET (Image, -j${JOBS})"
+    ./scripts/build.sh --clang-dir "${CLANG_DIR}/bin" --jobs "$JOBS" \
+                       --no-polly --target Image
+
+    [[ -f "${kdir}/out/arch/arm64/boot/Image" ]] || die "kernel Image not produced"
+    mkdir -p "${DEVICE_DIR}/prebuilt"
+    cp "${kdir}/out/arch/arm64/boot/Image" "${DEVICE_DIR}/prebuilt/Image"
+    log "kernel copied to ${DEVICE_DIR}/prebuilt/Image"
+    ls -lh "${DEVICE_DIR}/prebuilt/Image"
+}
+
+# --------------------------------------------------------------- patch --------
+stage_patch() {
+    [[ -f "$MEDIA_XML" ]] || die "missing $MEDIA_XML -- run 'prep' first"
+    if grep -q 'media_codecs_dolby.xml' "$MEDIA_XML"; then
+        log "Dolby codecs already registered"
+        return
+    fi
+    log "registering Dolby codecs in atoll/media_codecs.xml"
+    sed -i 's|<MediaCodecs>|<MediaCodecs>\n    <Include href="media_codecs_dolby.xml" />|' \
+        "$MEDIA_XML"
+    grep -q 'media_codecs_dolby.xml' "$MEDIA_XML" \
+        || die "patch failed, add the Include by hand (see README)"
+    log "patched"
+}
+
+# --------------------------------------------------------------- build --------
+stage_build() {
+    cd "$TREE"
+    [[ -f build/envsetup.sh ]] || die "no build/envsetup.sh in $TREE -- run 'prep' first"
+    [[ -s "${DEVICE_DIR}/prebuilt/Image" ]] \
+        || die "no kernel image -- run 'kernel' first"
+
+    if have ccache; then
+        export USE_CCACHE=1
+        export CCACHE_EXEC="$(command -v ccache)"
+        export CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache}"
+        ccache -M 50G -F 0 >/dev/null
+    fi
+
+    export CIPHER_GAPPS="${CIPHER_GAPPS:-false}"
+    export CIPHER_OFFICIAL="${CIPHER_OFFICIAL:-false}"
+
+    log "lunch $LUNCH_TARGET (GAPPS=$CIPHER_GAPPS OFFICIAL=$CIPHER_OFFICIAL)"
+    # shellcheck disable=SC1091
+    source build/envsetup.sh
+    lunch "$LUNCH_TARGET"
+
+    log "m bacon -j${JOBS} -- grab a coffee"
+    m bacon -j"$JOBS"
+
+    log "done:"
+    ls -1 "${TREE}/out/target/product/miatoll/" | grep -E '^CipherOS.*\.zip$' || true
+}
+
+# ---------------------------------------------------------------- main --------
+case "${1:-}" in
+    prep)   stage_prep ;;
+    kernel) stage_kernel ;;
+    patch)  stage_patch ;;
+    build)  stage_build ;;
+    all)
+        stage_prep
+        stage_kernel
+        stage_patch
+        stage_build
+        ;;
+    ""|help|-h|--help)
+        sed -n '5,22p' "${BASH_SOURCE[0]}"
+        ;;
+    *)
+        printf 'unknown stage: %s (try help)\n' "$1" >&2
+        exit 1
+        ;;
+esac

@@ -191,8 +191,19 @@ animation is picked at the correct resolution.
 
 ### 6. Full build walkthrough (start to end)
 
-Everything from an empty directory to a flashable zip. `$TREE` is your source
-root, `~/bin` is where the kernel toolchain goes.
+Everything is wrapped in [`scripts/build-all.sh`](scripts/build-all.sh), so the
+short version is:
+
+```bash
+TREE=~/cipher bash scripts/build-all.sh prep     # repo init + sync
+TREE=~/cipher bash scripts/build-all.sh kernel   # SKYNET -> prebuilt/Image
+TREE=~/cipher bash scripts/build-all.sh patch    # Dolby codecs (optional)
+TREE=~/cipher bash scripts/build-all.sh build    # lunch + m bacon
+# or all four at once:  TREE=~/cipher bash scripts/build-all.sh all
+```
+
+Every stage is resumable and safe to re-run. The manual equivalent follows.
+`$TREE` is your source root, `~/bin` is where the kernel toolchain goes.
 
 **0. Host packages** (Ubuntu 22.04/24.04, ≥ 400 GB disk, ≥ 16 GB RAM + swap):
 
