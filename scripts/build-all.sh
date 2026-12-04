@@ -17,6 +17,7 @@
 #   TREE=~/cipher            source root                (default: ~/cipher)
 #   JOBS=$(nproc)            build parallelism
 #   SYNC_JOBS=4              repo sync parallelism (low on purpose: GitHub rate limits)
+#   NO_KSU=1                  drop BakaSU/SUSFS from the kernel (default: 1)
 #   CLANG_DIR=~/bin/clang    proton-clang checkout      (default: ~/bin/clang)
 #   DEVICE_REPO=<git url>    device tree to clone       (default: Saamitk/device_xiaomi_miatoll)
 #   DEVICE_BRANCH=17         device tree branch
@@ -37,6 +38,8 @@ fi
 
 JOBS="${JOBS:-$(nproc --all)}"
 SYNC_JOBS="${SYNC_JOBS:-4}"
+# SKYNET ships BakaSU/SUSFS in-tree; the ROM ships rootless (17S flavour)
+NO_KSU="${NO_KSU:-1}"
 CLANG_DIR="${CLANG_DIR:-$HOME/bin/clang}"
 DEVICE_REPO="${DEVICE_REPO:-https://github.com/Saamitk/device_xiaomi_miatoll.git}"
 DEVICE_BRANCH="${DEVICE_BRANCH:-17}"
@@ -104,9 +107,13 @@ stage_kernel() {
     fi
 
     cd "$kdir"
-    log "building SKYNET (Image, -j${JOBS})"
+    local ksu_args=()
+    if [[ "$NO_KSU" == "1" ]]; then
+        ksu_args+=(--no-ksu)
+    fi
+    log "building SKYNET (Image, -j${JOBS}, NO_KSU=${NO_KSU})"
     ./scripts/build.sh --clang-dir "${CLANG_DIR}/bin" --jobs "$JOBS" \
-                       --no-polly --target Image
+                       --no-polly --target Image "${ksu_args[@]}"
 
     [[ -f "${kdir}/out/arch/arm64/boot/Image" ]] || die "kernel Image not produced"
     mkdir -p "${DEVICE_DIR}/prebuilt"

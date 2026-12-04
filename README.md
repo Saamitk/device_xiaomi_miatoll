@@ -96,6 +96,12 @@ This is a **vanilla, `-user`** build: `CIPHER_GAPPS := false` and
 (4.14.357-openela, BakaSU/SUSFS, `main` branch). The defconfig this tree uses,
 `vendor/xiaomi/miatoll_defconfig`, is exactly the one SKYNET ships.
 
+SKYNET carries BakaSU (a KernelSU fork) + SUSFS in-tree. **This ROM is built
+rootless**: the kernel is compiled with `--no-ksu`, which SKYNET packages as its
+`17S` flavour (no `CONFIG_KSU`, no `CONFIG_KSU_SUSFS`, no root manager, no
+`persist.sys` root props). Use `NO_KSU=0` if you ever want the rooted `17R`
+kernel instead.
+
 SKYNET has its own build wrapper, which is the supported way to build it:
 
 ```bash
@@ -104,9 +110,9 @@ cd kernel/xiaomi/sm6250
 # same toolchain family as the SKYNET CI
 git clone --depth 1 https://github.com/kdrag0n/proton-clang.git "$HOME/clang"
 
-# plain Image for the ROM build
+# plain Image for the ROM build, no BakaSU/SUSFS
 ./scripts/build.sh --clang-dir "$HOME/clang/bin" --jobs "$(nproc --all)" \
-                   --no-polly --target Image
+                   --no-polly --no-ksu --target Image
 
 mkdir -p ../../../device/xiaomi/miatoll/prebuilt
 cp out/arch/arm64/boot/Image ../../../device/xiaomi/miatoll/prebuilt/Image
@@ -122,7 +128,7 @@ ZIP (GitHub Actions artifact / release):
 
 ```bash
 adb reboot sideload
-adb sideload skynet-17R-XXXX.zip   # kernel only, keeps the ROM
+adb sideload skynet-17S-XXXX.zip   # rootless kernel only, keeps the ROM
 ```
 
 ### 3. MIUI camera
@@ -264,7 +270,7 @@ mkdir -p ~/bin/clang && cd "$TREE"
 git clone --depth 1 https://github.com/kdrag0n/proton-clang.git ~/bin/clang
 cd kernel/xiaomi/sm6250
 ./scripts/build.sh --clang-dir ~/bin/clang/bin --jobs $(nproc --all) \
-                   --no-polly --target Image
+                   --no-polly --no-ksu --target Image
 cp out/arch/arm64/boot/Image "$TREE"/device/xiaomi/miatoll/prebuilt/Image
 ```
 
@@ -328,6 +334,7 @@ the signing keys changed.
 * Dolby is wired to `vendor/dolby/dolby-setup.mk` instead of the old
   `hardware/dolby/dolby.mk`; `audio/audio_effects.xml` now also carries the
   `dvl` library and the `dlb_*_listener` effects the DAX UI needs.
+* The kernel is built rootless (`--no-ksu`): no BakaSU/KernelSU, no SUSFS.
 * MIUI camera is a first-class part of the build (`device.mk` + `BoardConfig.mk`
   of `device/xiaomi/miuicamera-miatoll`) instead of a dangling
   `inherit-product-if-exists`.
