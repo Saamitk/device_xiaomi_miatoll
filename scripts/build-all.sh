@@ -18,6 +18,7 @@
 #   JOBS=$(nproc)            build parallelism
 #   SYNC_JOBS=4              repo sync parallelism (low on purpose: GitHub rate limits)
 #   NO_KSU=1                  drop BakaSU/SUSFS from the kernel (default: 1)
+#   SKIP_KERNEL_CHECK=1       start the ROM build before the kernel is ready
 #   CLANG_DIR=~/bin/clang    proton-clang checkout      (default: ~/bin/clang)
 #   DEVICE_REPO=<git url>    device tree to clone       (default: Saamitk/device_xiaomi_miatoll)
 #   DEVICE_BRANCH=17         device tree branch
@@ -153,8 +154,16 @@ stage_patch() {
 stage_build() {
     cd "$TREE"
     [[ -f build/envsetup.sh ]] || die "no build/envsetup.sh in $TREE -- run 'prep' first"
-    [[ -s "${DEVICE_DIR}/prebuilt/Image" ]] \
-        || die "no kernel image -- run 'kernel' first"
+    if [[ ! -s "${DEVICE_DIR}/prebuilt/Image" ]]; then
+        if [[ "${SKIP_KERNEL_CHECK:-0}" == "1" ]]; then
+            log "WARNING: no prebuilt/Image yet; starting the ROM build anyway."
+            log "         m bacon will fail at boot.img packaging unless the"
+            log "         kernel lands in ${DEVICE_DIR}/prebuilt/Image first"
+            log "         (re-run 'm bacon' afterwards, it is incremental)."
+        else
+            die "no kernel image -- run 'kernel' first (or SKIP_KERNEL_CHECK=1 to compile in parallel)"
+        fi
+    fi
 
     if have ccache; then
         export USE_CCACHE=1
