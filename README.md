@@ -361,7 +361,7 @@ sepolicy tree, and no kernel build task at all. So the port work was:
 | Cipher flags don't exist at all | `CIPHER_*` flags wired in `cipher_miatoll.mk` |
 | `mkdir` Soong module (`hardware/qcom-caf/common`, Lineage plugin) | type doesn't exist on CipherOS → modules stripped by `scripts/build-all.sh patch`, mount points created with placeholder files |
 | `select()` inside `export_cflags` (CAF display repos) | soong refuses it (non-configurable property) → `patch` stage rewrites it to `[]`, same as the `default:` branch (no `SOONG_CONFIG_qtidisplay` is set) |
-| `generated_kernel_header_defaults` / kernel uapi headers (Lineage's `vendor/lineage/build/soong`) | the `cc_defaults` don't exist on CipherOS and `device_kernel_headers` is vendor-only, so the device tree defines both defaults in its own root-namespace `Android.bp` as `export_include_dirs: ["prebuilt/kernel-headers"]`; the `kernel` stage fills that dir via `make headers_install`, and `TARGET_BOARD_KERNEL_HEADERS` points at it for the swap in CipherOS' `cc/cc.go` |
+| `generated_kernel_header_defaults` / kernel uapi headers (Lineage's `vendor/lineage/build/soong`) | CipherOS has no such defaults and `device_kernel_headers` is vendor-only (the CAF wrappers also have platform/recovery variants), so the script publishes `vendor/miatoll-kernel-headers/Android.bp` in the root namespace exporting `include/` as a source include dir; the `kernel` stage fills `include/` from `make headers_install`, and `TARGET_BOARD_KERNEL_HEADERS` points at `prebuilt/kernel-headers` for CipherOS' `cc/cc.go` swap |
 
 Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 `frameworks/av`) is used as-is from the LineageOS-side trees.
