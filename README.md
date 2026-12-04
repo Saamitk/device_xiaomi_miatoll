@@ -184,7 +184,13 @@ effects still work — you only lose playback of AC3/EAC3/AC4 files.
 
 ### 5. CipherOS flags
 
-All flags live in [`cipher_miatoll.mk`](cipher_miatoll.mk):
+All flags live at the **top** of [`cipher_miatoll.mk`](cipher_miatoll.mk). They
+must be set *before* `inherit-product vendor/cipher/config/common_full_phone.mk`:
+CipherOS' `config/common.mk` bakes `CIPHER_MAINTAINER`, `CIPHER_BATTERY`,
+`CIPHER_SCREEN` straight into `ro.cipher.*` at inherit time and
+`config/bootanimation.mk` reads `TARGET_BOOT_ANIMATION_RES` the same way —
+setting them afterwards silently gives you empty props and the generic boot
+animation.
 
 | Flag | Value | Note |
 |------|-------|------|
