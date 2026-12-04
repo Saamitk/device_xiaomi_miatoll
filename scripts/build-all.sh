@@ -459,6 +459,29 @@ PYEOF
     log "patched hardware/xiaomi/packages/EsimSwitcher/Android.bp"
 }
 
+# hardware/xiaomi's XiaomiEuicc phony requires the LineageOS EuiccPolicy app
+# (packages/apps/EuiccPolicy), which is not part of CipherOS' manifest. The
+# requirement is metadata only -- the Xiaomi eUICC resource overlay next to it
+# still installs -- so drop the entry instead of pulling in a Kotlin app whose
+# only job is enabling a GMS eUICC package this device does not have.
+patch_xiaomi_euicc() {
+    local f="${TREE}/hardware/xiaomi/packages/Euicc/Android.bp"
+    [[ -f "$f" ]] || { log "no XiaomiEuicc -- skipping"; return 0; }
+    if ! grep -q '"EuiccPolicy"' "$f"; then
+        log "XiaomiEuicc already clean"
+        return 0
+    fi
+    python3 - "$f" <<'PYEOF'
+import sys
+path = sys.argv[1]
+lines = open(path).readlines()
+out = [l for l in lines if l.strip() != '"EuiccPolicy",']
+open(path, "w").writelines(out)
+print("dropped EuiccPolicy requirement")
+PYEOF
+    log "patched hardware/xiaomi/packages/Euicc/Android.bp"
+}
+
 # libwfdservice is a system_ext blob built against the stock image's audio AIDL
 # (android.media.audio.common.types V5, audioclient-types, libaudioclient,
 # libaudiofoundation), while the platform now needs V6: libmedia -> libaudiobase
@@ -519,6 +542,7 @@ stage_patch() {
     patch_cipher_kernel_headers
     patch_device_kernel_headers
     patch_xiaomi_esim_switcher
+    patch_xiaomi_euicc
     patch_wfd_aidl_conflict
 }
 
