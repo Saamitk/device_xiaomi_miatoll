@@ -55,7 +55,8 @@
 /data/vendor/thermal(/.*)?                                                    u:object_r:vendor_thermal_data_file:s0
 
 # Vendor mountpoint placeholders (see device.mk): these files only exist to
-# create /vendor/{firmware_mnt,dsp,bt_firmware} before fstab mounts over them
-/vendor/firmware_mnt/\.keep                                                   u:object_r:vendor_file:s0
+# create the /vendor mount points before fstab mounts over them. firmware_mnt
+# itself is an install_symlink to /vendor/etc/modem_mnt.
+/vendor/etc/modem_mnt/mountpoint.keep                                       u:object_r:vendor_file:s0
 /vendor/dsp/\.keep                                                           u:object_r:vendor_file:s0
 /vendor/bt_firmware/\.keep                                                   u:object_r:vendor_file:s0

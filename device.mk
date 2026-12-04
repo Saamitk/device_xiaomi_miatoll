@@ -64,10 +64,21 @@ PRODUCT_COPY_FILES += \
 # fstab.qcom mounts the modem/dsp/bluetooth partitions onto these paths, so the
 # directories must exist in the image. A placeholder file creates the directory;
 # it disappears as soon as the partition is mounted over it.
+#
+# dsp and bt_firmware map onto their own soong factories, so a copy file is
+# enough. firmware_mnt does not exist as a factory, and fsgen picks its target
+# with a plain string prefix match, so "firmware_mnt" resolves to the "firmware"
+# factory and filepath.Rel() produces "../firmware_mnt" -- a hard soong error.
+# The directory is therefore created as vendor/etc/modem_mnt by
+# vendor_firmware_mnt_dir, with /vendor/firmware_mnt a symlink to it so the
+# fstab path still resolves.
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/firmware_mnt/.keep \
     $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/dsp/.keep \
     $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/bt_firmware/.keep
+
+PRODUCT_PACKAGES += \
+    vendor_firmware_mnt_dir \
+    vendor_firmware_mnt_symlink
 
 PRODUCT_COPY_FILES += \
     frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
