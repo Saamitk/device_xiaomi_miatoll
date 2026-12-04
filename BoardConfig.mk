@@ -74,6 +74,12 @@ MALLOC_SVELTE_FOR_LIBC32 := true
 DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/hidl/c2_manifest_vendor.xml
 
 # Kernel
+# UAPI headers for the CAF HALs (audio/display/ipa) are extracted from the
+# SKYNET tree by scripts/build-all.sh kernel into prebuilt/kernel-headers.
+# CipherOS' build/soong maps qti_kernel_headers/generated_kernel_headers to
+# device_kernel_headers, whose include dirs come from this variable.
+TARGET_BOARD_KERNEL_HEADERS := $(DEVICE_PATH)/prebuilt/kernel-headers/usr/include
+
 BOARD_KERNEL_BASE := 0x00000000
 BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_PAGESIZE := 4096
