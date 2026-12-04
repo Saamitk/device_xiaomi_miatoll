@@ -355,12 +355,36 @@ print("patched")
 PYEOF
 }
 
+# hardware/xiaomi ships XiaomiEsimSwitcher (an eSIM helper for Xiaomi CN
+# devices; nothing installs it on miatoll) and lists
+# org.lineageos.settings.resources in its static_libs. That module comes from
+# LineageOS' resource repos, which CipherOS does not carry, and soong fails
+# analysis on the undefined dependency even though the app is never built.
+patch_xiaomi_esim_switcher() {
+    local f="${TREE}/hardware/xiaomi/packages/EsimSwitcher/Android.bp"
+    [[ -f "$f" ]] || { log "no XiaomiEsimSwitcher -- skipping"; return 0; }
+    if ! grep -q 'org.lineageos.settings.resources' "$f"; then
+        log "XiaomiEsimSwitcher already clean"
+        return 0
+    fi
+    python3 - "$f" <<'PYEOF'
+import sys
+path = sys.argv[1]
+lines = open(path).readlines()
+out = [l for l in lines if "org.lineageos.settings.resources" not in l]
+open(path, "w").writelines(out)
+print("dropped org.lineageos.settings.resources")
+PYEOF
+    log "patched hardware/xiaomi/packages/EsimSwitcher/Android.bp"
+}
+
 stage_patch() {
     patch_dolby_codecs
     patch_vendor_mkdir
     patch_export_cflags_select
     patch_cipher_kernel_headers
     patch_device_kernel_headers
+    patch_xiaomi_esim_switcher
 }
 
 # --------------------------------------------------------------- build --------

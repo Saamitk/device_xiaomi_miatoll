@@ -362,6 +362,7 @@ sepolicy tree, and no kernel build task at all. So the port work was:
 | `mkdir` Soong module (`hardware/qcom-caf/common`, Lineage plugin) | type doesn't exist on CipherOS → modules stripped by `scripts/build-all.sh patch`, mount points created with placeholder files |
 | `select()` inside `export_cflags` (CAF display repos) | soong refuses it (non-configurable property) → `patch` stage rewrites it to `[]`, same as the `default:` branch (no `SOONG_CONFIG_qtidisplay` is set) |
 | `generated_kernel_header_defaults` / kernel uapi headers (Lineage's `vendor/lineage/build/soong`) | CipherOS has no such defaults, so the script publishes `vendor/miatoll-kernel-headers/Android.bp` (root namespace) exporting `include/`; the `kernel` stage fills it via `make headers_install`. CipherOS' `cc/cc.go` also rewrites `generated_kernel_headers`/`qti_kernel_headers` to the vendor-only `device_kernel_headers`, so `patch` flips that module to `vendor_available: true` — platform modules like `libudfps_extension.xiaomi` need a platform variant |
+| `org.lineageos.settings.resources` in `hardware/xiaomi/packages/EsimSwitcher` | CipherOS carries no LineageOS resource repos, and soong fails analysis on the undefined dep even though nothing installs the app → `patch` drops that one `static_libs` entry |
 
 Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 `frameworks/av`) is used as-is from the LineageOS-side trees.
