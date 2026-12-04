@@ -1,0 +1,32 @@
+[
+  {
+    "repository": "Saamitk/android_vendor_xiaomi_miatoll",
+    "target_path": "vendor/xiaomi/miatoll",
+    "branch": "17",
+    "remote": "github"
+  },
+  {
+    "repository": "Saamitk/Skynet",
+    "target_path": "kernel/xiaomi/sm6250",
+    "branch": "main",
+    "remote": "github"
+  },
+  {
+    "repository": "arshad-jamil33/android_hardware_xiaomi",
+    "target_path": "hardware/xiaomi",
+    "branch": "17",
+    "remote": "github"
+  },
+  {
+    "repository": "arshad-jamil33/android_device_xiaomi_miuicamera-miatoll",
+    "target_path": "device/xiaomi/miuicamera-miatoll",
+    "branch": "17",
+    "remote": "github"
+  },
+  {
+    "repository": "arshad-jamil33/android_vendor_xiaomi_miuicamera-miatoll",
+    "target_path": "vendor/xiaomi/miuicamera-miatoll",
+    "branch": "17",
+    "remote": "github"
+  }
+]

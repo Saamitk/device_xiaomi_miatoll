@@ -81,11 +81,34 @@ BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_INCLUDE_DTB_IN_BOOTIMG := true
 BOARD_RAMDISK_USE_LZ4 := true
 
+# Kernel source: Saamitk/Skynet, a 4.14.357-openela vendor kernel for this
+# platform (see cipher.dependencies / local_manifests/miatoll.xml).
+#
+# CipherOS (AOSP based) does not ship the inline kernel build tasks that
+# LineageOS carries in vendor/lineage, so builds on CipherOS need either
+#   - TARGET_PREBUILT_KERNEL := <path to a prebuilt Image>, or
+#   - the LineageOS kernel build glue synced/ported into build/make.
+# Dropping an Image at $(DEVICE_PATH)/prebuilt/Image is picked up automatically.
+# Build SKYNET with its own wrapper (`kernel/xiaomi/sm6250/scripts/build.sh`)
+# and copy out/arch/arm64/boot/Image into prebuilt/, see README.md.
+ifeq ($(TARGET_PREBUILT_KERNEL),)
+ifneq ($(wildcard $(DEVICE_PATH)/prebuilt/Image),)
+TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/Image
+endif
+endif
+
+ifeq ($(TARGET_PREBUILT_KERNEL),)
+# Only used by LineageOS style inline kernel builds. SKYNET is normally built
+# with scripts/build.sh (proton-clang), not with the AOSP prebuilt clang, so
+# this is just the fallback toolchain for in-tree builds.
 TARGET_KERNEL_ADDITIONAL_FLAGS += LD=ld.lld AR=llvm-ar NM=llvm-nm STRIP=llvm-strip OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump
+TARGET_KERNEL_ARCH := arm64
+TARGET_KERNEL_CLANG_COMPILE := true
+TARGET_KERNEL_CLANG_VERSION ?= r563880c
 TARGET_KERNEL_CONFIG := vendor/xiaomi/miatoll_defconfig
 TARGET_KERNEL_NO_GCC := true
 TARGET_KERNEL_SOURCE := kernel/xiaomi/sm6250
-TARGET_KERNEL_CLANG_VERSION := r563880c
+endif
 
 BOARD_KERNEL_CMDLINE += androidboot.console=ttyMSM0
 BOARD_KERNEL_CMDLINE += androidboot.hardware=qcom
@@ -122,7 +145,7 @@ BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := f2fs
 BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
 
--include vendor/lineage/config/BoardConfigReservedSize.mk
+-include vendor/cipher/config/BoardConfigReservedSize.mk
 
 TARGET_COPY_OUT_SYSTEM_EXT := system_ext
 TARGET_COPY_OUT_VENDOR := vendor
@@ -135,6 +158,16 @@ BOARD_FLASH_BLOCK_SIZE := 131072
 # Platform
 BOARD_USES_QCOM_HARDWARE := true
 TARGET_BOARD_PLATFORM := atoll
+
+# CipherOS picks up vendor/cipher/config/BoardConfigCipher.mk on its own (it is
+# included from build/make/core/config.mk), which in turn pulls in
+# vendor/cipher/config/BoardConfigQcom.mk + BoardConfigSoong.mk.
+# Make the tree usable outside of CipherOS as well.
+ifneq ($(CIPHER_BUILD),)
+# CipherOS build, BoardConfigCipher.mk is already handled by build/make.
+else ifneq ($(wildcard vendor/lineage/config/BoardConfigLineage.mk),)
+include vendor/lineage/config/BoardConfigLineage.mk
+endif
 
 # Properties
 TARGET_ODM_PROP += $(DEVICE_PATH)/odm.prop
@@ -159,9 +192,24 @@ ENABLE_VENDOR_RIL_SERVICE := true
 VENDOR_SECURITY_PATCH := 2023-05-01
 
 # Sepolicy
+# CipherOS ships its own sepolicy split (device/cipher/sepolicy) while the
+# LineageOS HALs used by this device expect device/lineage/sepolicy. Prefer the
+# LineageOS tree (see cipher.dependencies / local_manifests/miatoll.xml) and
+# fall back to the CipherOS one when it is not synced.
+ifneq ($(wildcard device/lineage/sepolicy/libperfmgr/sepolicy.mk),)
 include device/lineage/sepolicy/libperfmgr/sepolicy.mk
 include device/lineage/sepolicy/libion/sepolicy.mk
+else ifneq ($(wildcard device/cipher/sepolicy/common/sepolicy.mk),)
+include device/cipher/sepolicy/common/sepolicy.mk
+include device/cipher/sepolicy/qcom/sepolicy.mk
+endif
+
+# Vendor sepolicy is picked up through the linkfile created by
+# hardware/qcom-caf/common (os_pickup_sepolicy_vndr.mk).
+ifneq ($(wildcard device/qcom/sepolicy_vndr/SEPolicy.mk),)
 include device/qcom/sepolicy_vndr/SEPolicy.mk
+endif
+
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
 
 # Updater
@@ -172,12 +220,12 @@ BOARD_AVB_ENABLE := true
 BOARD_AVB_MAKE_VBMETA_IMAGE_ARGS += --flags 3
 BOARD_AVB_RECOVERY_KEY_PATH := external/avb/test/data/testkey_rsa4096.pem
 BOARD_AVB_RECOVERY_ALGORITHM := SHA256_RSA4096
-BOARD_AVB_RECOVERY_ROLLBACK_INDEX := $(PLATFORM_SECURITY_PATCH_TIMESTAMP)
+BOARD_AVB_RECOVERY_ROLLBACK_INDEX := 1
 BOARD_AVB_RECOVERY_ROLLBACK_INDEX_LOCATION := 1
 BOARD_AVB_VBMETA_SYSTEM := system system_ext product
 BOARD_AVB_VBMETA_SYSTEM_KEY_PATH := external/avb/test/data/testkey_rsa4096.pem
 BOARD_AVB_VBMETA_SYSTEM_ALGORITHM := SHA256_RSA4096
-BOARD_AVB_VBMETA_SYSTEM_ROLLBACK_INDEX := $(PLATFORM_SECURITY_PATCH_TIMESTAMP)
+BOARD_AVB_VBMETA_SYSTEM_ROLLBACK_INDEX := 1
 BOARD_AVB_VBMETA_SYSTEM_ROLLBACK_INDEX_LOCATION := 1
 
 # WiFi
