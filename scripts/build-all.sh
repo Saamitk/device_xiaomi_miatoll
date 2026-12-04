@@ -70,14 +70,19 @@ ensure_projects() {
     for entry in \
         "vendor/qcom/opensource/interfaces:display/config/2.0/Android.bp" \
         "external/json-c:json_object.c" \
-        "vendor/dolby:Android.bp" \
-        "hardware/sony/timekeep:timekeep.cpp" \
-        "device/xiaomi/miuicamera-miatoll:Android.mk"; do
+        "vendor/dolby:" \
+        "hardware/sony/timekeep:" \
+        "device/xiaomi/miuicamera-miatoll:" \
+        "vendor/xiaomi/miuicamera-miatoll:"; do
         path="${entry%%:*}"
         marker="${entry#*:}"
-        if [[ ! -e "${path}/${marker}" && ! -e "${path}/${marker%.*}.bp" ]]; then
-            missing+=("$path")
+        # an empty marker only asks whether the checkout exists at all
+        if [[ -z "$marker" ]]; then
+            [[ -d "$path" && -n "$(ls -A "$path" 2>/dev/null)" ]] && continue
+        elif [[ -e "${path}/${marker}" ]]; then
+            continue
         fi
+        missing+=("$path")
     done
     if ((${#missing[@]})); then
         log "syncing missing projects: ${missing[*]}"
