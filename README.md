@@ -69,8 +69,6 @@ repo sync -c -j4 --force-sync --optimized-fetch --no-tags \
 | `kernel/xiaomi/sm6250` | [`Saamitk/Skynet`](https://github.com/Saamitk/Skynet) | `main` |
 | `hardware/xiaomi` | [`LineageOS/android_hardware_xiaomi`](https://github.com/LineageOS/android_hardware_xiaomi) | `lineage-24.0` |
 | `hardware/sony/timekeep` | [`LineageOS/android_hardware_sony_timekeep`](https://github.com/LineageOS/android_hardware_sony_timekeep) | `lineage-24.0` |
-| `device/xiaomi/miuicamera-miatoll` | [`Saamitk/android_device_xiaomi_miuicamera-miatoll`](https://github.com/Saamitk/android_device_xiaomi_miuicamera-miatoll) | `17` |
-| `vendor/xiaomi/miuicamera-miatoll` | [`Saamitk/android_vendor_xiaomi_miuicamera-miatoll`](https://github.com/Saamitk/android_vendor_xiaomi_miuicamera-miatoll) | `17` |
 | `vendor/dolby` | [`AndroidOne-Experience/vendor_dolby`](https://github.com/AndroidOne-Experience/vendor_dolby) | `v1.3` (`v1.2`, `v1.1_atmos`, `v1.1-motorola` also exist) |
 
 > If your synced CipherOS manifest already provides one of the repositories in
@@ -132,25 +130,31 @@ adb reboot sideload
 adb sideload skynet-17S-XXXX.zip   # rootless kernel only, keeps the ROM
 ```
 
-### 3. MIUI camera
+### 3. Camera
 
-LineageOS' MIUI camera port, from your two repos: the device tree
-(`device/xiaomi/miuicamera-miatoll`) and the prebuilt blob tree
-(`vendor/xiaomi/miuicamera-miatoll`), both on branch `17`.
+**MIUI camera is not part of this build.** The tree ships the standard AOSP
+camera stack plus the LineageOS `Aperture` app when it is synced
+(`packages/apps/Aperture`), with the device overlay `ApertureMiatoll`
+(`overlay-lineage/ApertureMiatoll`) applied to it. Both are guarded in
+`device.mk`, so a tree without Aperture still builds — you just get no camera
+app.
 
-The device tree already picks them up, so nothing else is needed:
+If the MIUI camera is wanted again later, add the two repos back to
+`local_manifests/miatoll.xml` (and `cipher.dependencies`):
 
-* `device.mk` inherits `device/xiaomi/miuicamera-miatoll/device.mk` (which in
-  turn inherits `vendor/xiaomi/miuicamera-miatoll/miuicamera-miatoll-vendor.mk`).
-* `BoardConfig.mk` ends with `-include device/xiaomi/miuicamera-miatoll/BoardConfig.mk`,
-  which wires `TARGET_SYSTEM_PROP`, the system-ext private sepolicy and the
-  vendor sepolicy of the camera tree.
+```xml
+<project path="device/xiaomi/miuicamera-miatoll"
+         name="Saamitk/android_device_xiaomi_miuicamera-miatoll"
+         remote="github" revision="17" />
+<project path="vendor/xiaomi/miuicamera-miatoll"
+         name="Saamitk/android_vendor_xiaomi_miuicamera-miatoll"
+         remote="github" revision="17" />
+```
 
-That packages `MiuiCamera` + `MiuiExtraPhoto`, the ArcSoft gallery libs, the
-Arm64 JNI libs (`libcamera_*_jni.xiaomi`), the privapp/hidden-API allowlists and
-`libgui_shim_miuicamera`. Aperture is still built as well — if you want the MIUI
-camera to be the only one, delete the `ApertureMiatoll` block in `device.mk`
-(and optionally `overlay/packages/apps/Aperture`).
+and re-add the two hooks in this tree: the
+`inherit-product-if-exists device/xiaomi/miuicamera-miatoll/device.mk` in
+`device.mk` and the `-include device/xiaomi/miuicamera-miatoll/BoardConfig.mk`
+at the end of `BoardConfig.mk`.
 
 ### 4. Dolby Atmos
 
@@ -266,9 +270,8 @@ repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --prune
 ```
 
 The device tree, `vendor/xiaomi/miatoll`, `kernel/xiaomi/sm6250`,
-`device/xiaomi/miuicamera-miatoll`, `vendor/xiaomi/miuicamera-miatoll` and
-`vendor/dolby` come from the local manifest / `cipher.dependencies`, *not* from
-the CipherOS manifest — check them with `ls vendor/dolby` etc. before building.
+`hardware/xiaomi`, `hardware/sony/timekeep` and `vendor/dolby` come from the
+local manifest / `cipher.dependencies`, *not* from the CipherOS manifest — check them with `ls vendor/dolby` etc. before building.
 
 **5. Kernel (SKYNET)** — must happen before `m bacon`:
 
@@ -333,8 +336,8 @@ the signing keys changed.
 
 ### What changed compared to the LineageOS/MistOS tree
 
-All the trees that were supplied (vendor blobs, kernel, MIUI camera, hardware
-HALs) are **LineageOS-shaped**: they inherit `vendor/lineage`, expect
+All the trees that were supplied (vendor blobs, kernel, hardware HALs) are
+**LineageOS-shaped**: they inherit `vendor/lineage`, expect
 LineageOS' sepolicy split, LineageOS' inline kernel build (`TARGET_KERNEL_SOURCE`
 handled by `build/tasks/kernel.mk`) and LineageOS' Soong config namespaces.
 CipherOS is AOSP + `vendor/cipher`: different product inherit, different
@@ -356,9 +359,9 @@ Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 
 * Dependencies point at your own trees:
   `Saamitk/android_vendor_xiaomi_miatoll` (`17`) for blobs,
-  `Saamitk/Skynet` (`main`) as `kernel/xiaomi/sm6250`, the two
-  `Saamitk` MIUI-camera trees (`17`) and `AndroidOne-Experience/vendor_dolby`
-  (`v1.3`) as `vendor/dolby`.
+  `Saamitk/Skynet` (`main`) as `kernel/xiaomi/sm6250`, `hardware/xiaomi` +
+  `hardware/sony/timekeep` from LineageOS (`lineage-24.0`) and
+  `AndroidOne-Experience/vendor_dolby` (`v1.3`) as `vendor/dolby`.
 * Dolby is wired to `vendor/dolby/dolby-setup.mk` instead of the old
   `hardware/dolby/dolby.mk`; `audio/audio_effects.xml` now also carries the
   `dvl` library and the `dlb_*_listener` effects the DAX UI needs.
@@ -370,9 +373,9 @@ Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 * `hardware/sony/timekeep` is wired in (`TimeKeep` app + `timekeep` binary +
   its sepolicy) because atoll's RTC is read-only; without it the clock drifts
   backwards after every reboot.
-* MIUI camera is a first-class part of the build (`device.mk` + `BoardConfig.mk`
-  of `device/xiaomi/miuicamera-miatoll`) instead of a dangling
-  `inherit-product-if-exists`.
+* The MIUI camera trees are dropped again: no `device/xiaomi/miuicamera-miatoll`
+  inherit, no `-include` in `BoardConfig.mk`, no repos in the manifest. Camera
+  is AOSP + Aperture.
 * `lineage_miatoll.mk` -> `cipher_miatoll.mk`, inheriting
   `vendor/cipher/config/common_full_phone.mk`; `PRODUCT_NAME := cipher_miatoll`
   and `COMMON_LUNCH_CHOICES` use the `cp4a` release config.

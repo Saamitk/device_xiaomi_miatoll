@@ -409,10 +409,3 @@ PRODUCT_PACKAGES += \
 
 # Inherit proprietary targets
 $(call inherit-product, vendor/xiaomi/miatoll/miatoll-vendor.mk)
-
-# MIUI camera
-# device/xiaomi/miuicamera-miatoll + vendor/xiaomi/miuicamera-miatoll (both synced
-# from Saamitk, branch 17). Adds MiuiCamera/MiuiExtraPhoto, their privapp
-# allowlists, the libgui shim and the camera sepolicy; the matching
-# BoardConfig.mk is -included at the bottom of BoardConfig.mk.
-$(call inherit-product-if-exists, device/xiaomi/miuicamera-miatoll/device.mk)
