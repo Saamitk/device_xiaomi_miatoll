@@ -165,3 +165,14 @@ cc_prebuilt_library_shared {
     },
     compile_multilib: "both",
 }
+
+// AOSP 17's hidl_interface split only emits android.hidl.base@1.0_hal, so the
+// plain library that older blobs (libwfdnative and friends) link is gone. The
+// symbols they use live in libhidlbase, which this shim pulls in.
+cc_library_shared {
+    name: "android.hidl.base@1.0",
+    shared_libs: ["libhidlbase"],
+    system_ext_specific: true,
+    vendor_available: true,
+    compile_multilib: "both",
+}
