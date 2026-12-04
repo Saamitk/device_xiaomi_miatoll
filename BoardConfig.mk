@@ -5,6 +5,16 @@
 
 DEVICE_PATH := device/xiaomi/miatoll
 
+# Keep the build local.
+# With USE_RBE enabled, soong tags rules with a "remote_enabled" binding. Only
+# Android's RBE-aware ninja accepts that key; the prebuilt ninja in this tree
+# rejects it ("unexpected variable 'remote_enabled'"), and reclient has no
+# credentials here anyway (cipd drops to anonymous mode). Setting it here
+# overrides an exported USE_RBE in the shell, which a plain 'm bacon' would
+# otherwise inherit.
+USE_RBE := false
+USE_REWRAPPER := false
+
 # Architecture
 TARGET_ARCH := arm64
 TARGET_ARCH_VARIANT := armv8-2a-dotprod
