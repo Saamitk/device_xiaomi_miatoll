@@ -459,6 +459,35 @@ PYEOF
     log "patched hardware/xiaomi/packages/EsimSwitcher/Android.bp"
 }
 
+# Soong 17 marks rules that may run remotely (.Remote in python/python.go,
+# python/proto.go, genrule). Blueprint turns that into a "remote_enabled" rule
+# binding, which only siso and Android's RBE-aware ninja accept -- the stock ninja
+# prebuilt in this tree allows just the reserved bindings and aborts with
+#   "out/soong/build.<product>.ninja: unexpected variable 'remote_enabled'".
+# Every rule is forced local instead: this host has no reclient credentials, so
+# remoting could not work anyway.
+patch_soong_remote_exec() {
+    local f="${TREE}/build/soong/android/rule_builder.go"
+    [[ -f "$f" ]] || { log "no build/soong -- skipping"; return 0; }
+    if grep -q 'Patched for device/xiaomi/miatoll: keep rules local' "$f"; then
+        log "soong remote bindings already disabled"
+        return 0
+    fi
+    python3 - "$f" <<'PYEOF'
+import sys
+path = sys.argv[1]
+src = open(path).read()
+sig = "func (r *RuleBuilder) Remote(options ...RuleBuilderRemoteOptions) *RuleBuilder {\n"
+if sig not in src:
+    raise SystemExit("Remote() signature not found -- soong changed")
+src = src.replace(sig, sig + "\t// Patched for device/xiaomi/miatoll: keep rules local.\n\treturn r\n", 1)
+open(path, "w").write(src)
+print("inserted early return in RuleBuilder.Remote()")
+PYEOF
+    log "patched build/soong/android/rule_builder.go (remote rule bindings disabled)"
+    rm -f "${TREE}/out/soong/.soong_build_text" 2>/dev/null || true
+}
+
 # hardware/xiaomi's XiaomiEuicc phony requires the LineageOS EuiccPolicy app
 # (packages/apps/EuiccPolicy), which is not part of CipherOS' manifest. The
 # requirement is metadata only -- the Xiaomi eUICC resource overlay next to it
@@ -543,6 +572,7 @@ stage_patch() {
     patch_device_kernel_headers
     patch_xiaomi_esim_switcher
     patch_xiaomi_euicc
+    patch_soong_remote_exec
     patch_wfd_aidl_conflict
 }
 
