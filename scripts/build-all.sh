@@ -136,11 +136,11 @@ stage_kernel() {
 }
 
 # --------------------------------------------------------------- patch --------
-stage_patch() {
+patch_dolby_codecs() {
     [[ -f "$MEDIA_XML" ]] || die "missing $MEDIA_XML -- run 'prep' first"
     if grep -q 'media_codecs_dolby.xml' "$MEDIA_XML"; then
         log "Dolby codecs already registered"
-        return
+        return 0
     fi
     log "registering Dolby codecs in atoll/media_codecs.xml"
     sed -i 's|<MediaCodecs>|<MediaCodecs>\n    <Include href="media_codecs_dolby.xml" />|' \
@@ -148,6 +148,40 @@ stage_patch() {
     grep -q 'media_codecs_dolby.xml' "$MEDIA_XML" \
         || die "patch failed, add the Include by hand (see README)"
     log "patched"
+}
+
+# hardware/qcom-caf/common declares the /vendor mount points as LineageOS
+# "mkdir" Soong modules. CipherOS' build/soong has no mkdir module type
+# (vendor/cipher/build/soong has no mkdir plugin), so soong bootstrap dies with
+# 'unrecognized module type "mkdir"'. The directories themselves are created by
+# placeholder files from device.mk instead.
+patch_vendor_mkdir() {
+    local f="${TREE}/hardware/qcom-caf/common/Android.bp"
+    if [[ ! -f "$f" ]]; then
+        log "no hardware/qcom-caf/common -- skipping the mkdir patch"
+        return 0
+    fi
+    if ! grep -q '^mkdir {' "$f"; then
+        log "mkdir modules already removed from hardware/qcom-caf/common"
+        return 0
+    fi
+    log "removing mkdir modules from hardware/qcom-caf/common/Android.bp"
+    python3 - "$f" <<'PYEOF'
+import re, sys
+path = sys.argv[1]
+src = open(path).read()
+count = len(re.findall(r'(?m)^mkdir \{', src))
+src = re.sub(r'(?ms)^mkdir \{\n.*?^\}\n', '', src)
+open(path, 'w').write(src)
+print("  removed %d mkdir module(s)" % count)
+PYEOF
+    grep -q '^mkdir {' "$f" && die "could not remove the mkdir modules, patch by hand"
+    log "patched"
+}
+
+stage_patch() {
+    patch_dolby_codecs
+    patch_vendor_mkdir
 }
 
 # --------------------------------------------------------------- build --------

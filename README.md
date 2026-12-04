@@ -173,9 +173,11 @@ The only piece the device tree cannot own is the codec list: the top-level
 line to it so the Dolby codecs get registered:
 
 ```bash
-sed -i 's|<MediaCodecs>|<MediaCodecs>\n    <Include href="media_codecs_dolby.xml" />|' \
-    hardware/qcom-caf/sm8150/media/conf_files/atoll/media_codecs.xml
+TREE=~/cipher bash ~/cipher/device/xiaomi/miatoll/scripts/build-all.sh patch
 ```
+
+(the `patch` stage does this sed, plus the `mkdir` cleanup described in the
+porting table below)
 
 `vendor/dolby/dolby-setup.mk` installs its `media_codecs_dolby.xml`, which is
 itself just `<Include href="media_codecs_dolby_audio.xml"/>` +
@@ -281,12 +283,15 @@ cd kernel/xiaomi/sm6250
 cp out/arch/arm64/boot/Image "$TREE"/device/xiaomi/miatoll/prebuilt/Image
 ```
 
-**6. Dolby codec registration** (optional, see [4. Dolby Atmos](#4-dolby-atmos)):
+**6. Vendor-side patches** (both applied by the `patch` stage, idempotent):
 
 ```bash
 cd "$TREE"
+# Dolby codecs -> media_codecs.xml (see 4. Dolby Atmos)
 sed -i 's|<MediaCodecs>|<MediaCodecs>\n    <Include href="media_codecs_dolby.xml" />|' \
     hardware/qcom-caf/sm8150/media/conf_files/atoll/media_codecs.xml
+# drop the LineageOS-only "mkdir" Soong modules (CipherOS has no such type)
+TREE="$TREE" bash device/xiaomi/miatoll/scripts/build-all.sh patch
 ```
 
 **7. ccache** (optional but strongly recommended — halves rebuild time)
@@ -349,6 +354,7 @@ sepolicy tree, and no kernel build task at all. So the port work was:
 | LineageSDK / Aperture / FM as hard dependencies | optional, guarded by repo presence |
 | `BuildFingerprint`/`BuildDesc` keys | AOSP `BUILD_FINGERPRINT` + `PRIVATE_BUILD_DESC` |
 | Cipher flags don't exist at all | `CIPHER_*` flags wired in `cipher_miatoll.mk` |
+| `mkdir` Soong module (`hardware/qcom-caf/common`, Lineage plugin) | type doesn't exist on CipherOS → modules stripped by `scripts/build-all.sh patch`, mount points created with placeholder files |
 
 Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 `frameworks/av`) is used as-is from the LineageOS-side trees.

@@ -57,16 +57,6 @@
            name="AndroidOne-Experience/vendor_dolby"
            remote="github" revision="v1.3" />
 
-  <!-- ============ LineageOS HALs used by this device tree ============
-       android.hardware.power-service.lineage-libperfmgr,
-       android.hardware.light-service.lineage,
-       vendor.lineage.livedisplay-service.sdm,
-       vendor.lineage.health-service.default and the libperfmgr/libion
-       sepolicy rules all live in these repositories.
-  -->
-  <project path="hardware/lineage/compat"
-           name="LineageOS/android_hardware_lineage_compat"
-           remote="github" revision="lineage-24.0" />
   <project path="hardware/lineage/interfaces"
            name="LineageOS/android_hardware_lineage_interfaces"
            remote="github" revision="lineage-24.0" />

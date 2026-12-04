@@ -57,6 +57,18 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
      $(call find-copy-subdir-files,*,$(LOCAL_PATH)/audio/,$(TARGET_COPY_OUT_VENDOR)/etc)
 
+# Vendor mountpoints
+# hardware/qcom-caf/common declares these as LineageOS "mkdir" Soong modules.
+# CipherOS' build/soong has no such module type (Lineage's build/soong/mkdir
+# plugin is not in vendor/cipher), and /vendor is read-only at boot while
+# fstab.qcom mounts the modem/dsp/bluetooth partitions onto these paths, so the
+# directories must exist in the image. A placeholder file creates the directory;
+# it disappears as soon as the partition is mounted over it.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/firmware_mnt/.keep \
+    $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/dsp/.keep \
+    $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/bt_firmware/.keep
+
 PRODUCT_COPY_FILES += \
     frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
     frameworks/av/services/audiopolicy/config/bluetooth_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration.xml \
