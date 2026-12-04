@@ -46,7 +46,17 @@ for root, dirs, files in os.walk(tree):
         except OSError:
             pass
 
-missing = sorted(m for m in referenced - defined if m not in allmods)
+def is_defined(name):
+    """AIDL/HIDL backends generate <interface>-V<n>-<backend> modules that have no
+    `name:` of their own in any Android.bp, so match them by their base name."""
+    if name in allmods:
+        return True
+    base = re.split(r"-V\d+", name)[0]
+    base = re.sub(r"-(cpp|ndk|java|rust|source)$", "", base)
+    return base in allmods
+
+
+missing = sorted(m for m in referenced - defined if not is_defined(m))
 
 print("referenced by the vendor blobs : %d" % len(referenced))
 print("defined by the vendor tree    : %d" % len(defined))
