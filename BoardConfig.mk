@@ -78,7 +78,10 @@ DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/hidl/c2_manifest_vendor.xml
 # SKYNET tree by scripts/build-all.sh kernel into prebuilt/kernel-headers.
 # CipherOS' build/soong maps qti_kernel_headers/generated_kernel_headers to
 # device_kernel_headers, whose include dirs come from this variable.
-TARGET_BOARD_KERNEL_HEADERS := $(DEVICE_PATH)/prebuilt/kernel-headers/usr/include
+# config.mk requires the path to end in "kernel-headers"; the directory itself
+# is the include root.
+LOCAL_KERNEL_HEADERS := $(DEVICE_PATH)/prebuilt/kernel-headers
+TARGET_BOARD_KERNEL_HEADERS := $(LOCAL_KERNEL_HEADERS)
 
 BOARD_KERNEL_BASE := 0x00000000
 BOARD_KERNEL_IMAGE_NAME := Image

@@ -120,8 +120,9 @@ cp out/arch/arm64/boot/Image ../../../device/xiaomi/miatoll/prebuilt/Image
 ```
 
 The `kernel` stage also runs `make headers_install` and copies the UAPI headers
-to `prebuilt/kernel-headers/usr/include`, which `TARGET_BOARD_KERNEL_HEADERS`
-points at — the CAF audio/display/ipa HALs compile against them.
+into `prebuilt/kernel-headers/` (the directory itself is the include root, and
+`config.mk` insists the path ends in `kernel-headers`), which
+`TARGET_BOARD_KERNEL_HEADERS` points at — the CAF audio/display/ipa HALs compile against them.
 
 `prebuilt/Image` is picked up automatically by `BoardConfig.mk` as
 `TARGET_PREBUILT_KERNEL` (see [`prebuilt/README.md`](prebuilt/README.md); the
@@ -360,7 +361,7 @@ sepolicy tree, and no kernel build task at all. So the port work was:
 | Cipher flags don't exist at all | `CIPHER_*` flags wired in `cipher_miatoll.mk` |
 | `mkdir` Soong module (`hardware/qcom-caf/common`, Lineage plugin) | type doesn't exist on CipherOS → modules stripped by `scripts/build-all.sh patch`, mount points created with placeholder files |
 | `select()` inside `export_cflags` (CAF display repos) | soong refuses it (non-configurable property) → `patch` stage rewrites it to `[]`, same as the `default:` branch (no `SOONG_CONFIG_qtidisplay` is set) |
-| `generated_kernel_header_defaults` / kernel uapi headers (Lineage's `vendor/lineage/build/soong`) | CipherOS maps `qti_kernel_headers`/`generated_kernel_headers` to `device_kernel_headers` → `patch` stage adds the glue modules to `vendor/cipher/build/soong`, headers come from `TARGET_BOARD_KERNEL_HEADERS` = `prebuilt/kernel-headers/usr/include`, filled by the `kernel` stage (`make headers_install`) |
+| `generated_kernel_header_defaults` / kernel uapi headers (Lineage's `vendor/lineage/build/soong`) | CipherOS maps `qti_kernel_headers`/`generated_kernel_headers` to `device_kernel_headers` → `patch` stage adds the glue modules to `vendor/cipher/build/soong`, headers come from `TARGET_BOARD_KERNEL_HEADERS` = `prebuilt/kernel-headers`, filled by the `kernel` stage (`make headers_install`) |
 
 Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 `frameworks/av`) is used as-is from the LineageOS-side trees.

@@ -80,7 +80,7 @@ stage_prep() {
         git clone -b "$DEVICE_BRANCH" "$DEVICE_REPO" "$DEVICE_DIR"
     fi
 
-    mkdir -p "${DEVICE_DIR}/prebuilt/kernel-headers/usr/include"
+    mkdir -p "${DEVICE_DIR}/prebuilt/kernel-headers"
 
     log "installing the local manifest"
     mkdir -p .repo/local_manifests
@@ -139,11 +139,13 @@ stage_kernel() {
     log "installing kernel UAPI headers"
     make -C "$kdir" O="${kdir}/out" ARCH=arm64 HOSTCC=gcc HOSTCXX=g++ \
          INSTALL_HDR_PATH="${kdir}/out/usr" headers_install >/dev/null
+    # build/make/core/config.mk requires TARGET_BOARD_KERNEL_HEADERS entries to
+    # end in "kernel-headers", and that directory is itself the include root
     rm -rf "${DEVICE_DIR}/prebuilt/kernel-headers"
     mkdir -p "${DEVICE_DIR}/prebuilt/kernel-headers"
-    cp -a "${kdir}/out/usr" "${DEVICE_DIR}/prebuilt/kernel-headers/usr"
-    log "kernel headers copied to ${DEVICE_DIR}/prebuilt/kernel-headers/usr/include"
-    ls "${DEVICE_DIR}/prebuilt/kernel-headers/usr/include" | head -5
+    cp -a "${kdir}/out/usr/include/." "${DEVICE_DIR}/prebuilt/kernel-headers/"
+    log "kernel headers copied to ${DEVICE_DIR}/prebuilt/kernel-headers"
+    ls "${DEVICE_DIR}/prebuilt/kernel-headers" | head -5
 }
 
 # --------------------------------------------------------------- patch --------
