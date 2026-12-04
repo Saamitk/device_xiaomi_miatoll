@@ -447,6 +447,30 @@ PYEOF
     log "patched hardware/xiaomi/packages/EsimSwitcher/Android.bp"
 }
 
+# libwfdservice is a blob linked against android.media.audio.common.types-V5,
+# while the platform now needs V6 (libmedia -> libaudiobase), and soong refuses
+# two versions of one aidl_interface in a single variant. Nothing can be added to
+# fix that, so drop the stale declaration: the blob still installs, but the WFD
+# service cannot load without its V5 library (Wi-Fi Display is the only thing
+# affected).
+patch_wfd_aidl_conflict() {
+    local f="${TREE}/vendor/xiaomi/miatoll/Android.bp"
+    [[ -f "$f" ]] || { log "no vendor blob Android.bp -- skipping"; return 0; }
+    if ! grep -q '"android.media.audio.common.types-V5-cpp"' "$f"; then
+        log "no stale V5 audio AIDL dependency in the blobs"
+        return 0
+    fi
+    python3 - "$f" <<'PYEOF'
+import sys
+path = sys.argv[1]
+lines = open(path).readlines()
+out = [l for l in lines if '"android.media.audio.common.types-V5-cpp"' not in l]
+open(path, "w").writelines(out)
+print("dropped android.media.audio.common.types-V5-cpp")
+PYEOF
+    log "patched vendor/xiaomi/miatoll/Android.bp (WFD audio AIDL version)"
+}
+
 stage_patch() {
     patch_dolby_codecs
     patch_vendor_mkdir
@@ -454,6 +478,7 @@ stage_patch() {
     patch_cipher_kernel_headers
     patch_device_kernel_headers
     patch_xiaomi_esim_switcher
+    patch_wfd_aidl_conflict
 }
 
 # --------------------------------------------------------------- build --------
@@ -469,6 +494,12 @@ stage_build() {
         else
             die "no kernel image -- run 'kernel' first (or SKIP_KERNEL_CHECK=1 to compile in parallel)"
         fi
+    fi
+
+    # patches are idempotent and cheap; running them here means a freshly pulled
+    # tree never fails because 'patch' was forgotten
+    if [[ "${SKIP_PATCH:-0}" != "1" ]]; then
+        stage_patch
     fi
 
     ensure_projects
