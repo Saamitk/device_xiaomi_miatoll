@@ -336,7 +336,8 @@ PRODUCT_SOONG_NAMESPACES += \
 # (LineageOS' copy of that file does). Needed by the QTI thermal HAL and WLAN.
 PRODUCT_SOONG_NAMESPACES += \
     hardware/qcom-caf/thermal-legacy-um \
-    hardware/qcom-caf/wlan
+    hardware/qcom-caf/wlan \
+    hardware/qcom-caf/wlan/qcwcn
 
 # Telephony
 PRODUCT_PACKAGES += \

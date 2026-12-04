@@ -69,6 +69,7 @@ ensure_projects() {
     local entry path marker
     for entry in \
         "vendor/qcom/opensource/interfaces:display/config/2.0/Android.bp" \
+        "external/json-c:json_object.c" \
         "vendor/dolby:Android.bp" \
         "hardware/sony/timekeep:timekeep.cpp" \
         "device/xiaomi/miuicamera-miatoll:Android.mk"; do
