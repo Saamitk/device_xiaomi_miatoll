@@ -283,7 +283,7 @@ cd kernel/xiaomi/sm6250
 cp out/arch/arm64/boot/Image "$TREE"/device/xiaomi/miatoll/prebuilt/Image
 ```
 
-**6. Vendor-side patches** (both applied by the `patch` stage, idempotent):
+**6. Vendor-side patches** (all applied by the `patch` stage, idempotent):
 
 ```bash
 cd "$TREE"
@@ -355,6 +355,7 @@ sepolicy tree, and no kernel build task at all. So the port work was:
 | `BuildFingerprint`/`BuildDesc` keys | AOSP `BUILD_FINGERPRINT` + `PRIVATE_BUILD_DESC` |
 | Cipher flags don't exist at all | `CIPHER_*` flags wired in `cipher_miatoll.mk` |
 | `mkdir` Soong module (`hardware/qcom-caf/common`, Lineage plugin) | type doesn't exist on CipherOS → modules stripped by `scripts/build-all.sh patch`, mount points created with placeholder files |
+| `select()` inside `export_cflags` (CAF display repos) | soong refuses it (non-configurable property) → `patch` stage rewrites it to `[]`, same as the `default:` branch (no `SOONG_CONFIG_qtidisplay` is set) |
 
 Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 `frameworks/av`) is used as-is from the LineageOS-side trees.
