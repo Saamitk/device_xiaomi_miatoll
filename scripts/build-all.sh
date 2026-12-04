@@ -589,6 +589,15 @@ stage_build() {
     export CIPHER_GAPPS="${CIPHER_GAPPS:-false}"
     export CIPHER_OFFICIAL="${CIPHER_OFFICIAL:-false}"
 
+    # With USE_RBE set, soong tags every rule with "remote_enabled = true" (see
+    # REWrapperRemoteBuild in build/soong). Only Android's RBE-aware ninja
+    # accepts that binding; the prebuilt ninja in this tree rejects it as
+    # "unexpected variable 'remote_enabled'". RBE also needs reclient
+    # credentials this host does not have (cipd reports "interactive login is
+    # required" and drops to anonymous mode), so keep the build local.
+    export USE_RBE=false
+    export USE_REWRAPPER=false
+
     log "lunch $LUNCH_TARGET (GAPPS=$CIPHER_GAPPS OFFICIAL=$CIPHER_OFFICIAL)"
     # shellcheck disable=SC1091
     source build/envsetup.sh
