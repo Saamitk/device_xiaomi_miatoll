@@ -603,8 +603,19 @@ stage_build() {
     source build/envsetup.sh
     lunch "$LUNCH_TARGET"
 
+    # Verify what the build actually resolved, not just what we exported: a
+    # shell profile that exports USE_RBE=true is enough to bring back the
+    # "remote_enabled" ninja parse error.
+    local resolved_rbe
+    resolved_rbe="$(get_build_var USE_RBE 2>/dev/null || echo unknown)"
+    if [[ "$resolved_rbe" != "false" ]]; then
+        log "WARNING: build config still reports USE_RBE=$resolved_rbe"
+        log "         run 'unset USE_RBE; export USE_RBE=false' in this shell too"
+    fi
+
     log "m bacon -j${JOBS} -- grab a coffee"
-    m bacon -j"$JOBS"
+    # env prefix, so it applies even if 'm' is re-exporting the variable itself
+    USE_RBE=false USE_REWRAPPER=false m bacon -j"$JOBS"
 
     log "done:"
     ls -1 "${TREE}/out/target/product/miatoll/" | grep -E '^CipherOS.*\.zip$' || true
