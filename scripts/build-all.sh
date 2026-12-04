@@ -628,6 +628,18 @@ stage_build() {
     export USE_RBE=false
     export USE_REWRAPPER=false
 
+    # soong 17 writes rule bindings ("remote_enabled") that only siso and
+    # Android's RBE-aware ninja understand. The plain ninja prebuilt in this tree
+    # allows just the reserved rule bindings, so prefer siso whenever the tree
+    # ships it; patch_soong_remote_exec covers the case where it does not.
+    if [[ -x "${TREE}/prebuilts/build-tools/linux-x86/bin/siso" ]]; then
+        export SOONG_NINJA=siso
+        log "using siso as the ninja frontend"
+    else
+        export SOONG_NINJA=ninja
+        log "siso not present -- using ninja (soong remote rule bindings are disabled)"
+    fi
+
     log "lunch $LUNCH_TARGET (GAPPS=$CIPHER_GAPPS OFFICIAL=$CIPHER_OFFICIAL)"
     # shellcheck disable=SC1091
     source build/envsetup.sh
@@ -644,8 +656,8 @@ stage_build() {
     fi
 
     log "m bacon -j${JOBS} -- grab a coffee"
-    # env prefix, so it applies even if 'm' is re-exporting the variable itself
-    USE_RBE=false USE_REWRAPPER=false m bacon -j"$JOBS"
+    # env prefix, so it applies even if 'm' is re-exporting the variables itself
+    USE_RBE=false USE_REWRAPPER=false SOONG_NINJA="$SOONG_NINJA" m bacon -j"$JOBS"
 
     log "done:"
     ls -1 "${TREE}/out/target/product/miatoll/" | grep -E '^CipherOS.*\.zip$' || true
