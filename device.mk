@@ -323,7 +323,6 @@ PRODUCT_SHIPPING_API_LEVEL := 29
 
 # Soong namespaces
 PRODUCT_SOONG_NAMESPACES += \
-    $(LOCAL_PATH) \
     bootable/deprecated-ota \
     hardware/google/interfaces \
     hardware/google/pixel/pixelstats \

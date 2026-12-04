@@ -3,10 +3,28 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-soong_namespace {
-    imports: [
-        "hardware/xiaomi",
-    ],
+// CipherOS' vendor/cipher/build/soong does not define the kernel header
+// cc_defaults that live in vendor/lineage on LineageOS, but the CAF repos we
+// sync put `defaults: ["generated_kernel_header_defaults"]` on their kernel
+// header wrappers (qti_kernel_headers et al) and soong dies on the undefined
+// module. The wrapper libraries are variant neutral, so export the UAPI headers
+// as a plain source include dir rather than depending on build/soong's
+// vendor-only `device_kernel_headers`.
+//
+// This tree deliberately declares no soong_namespace: these defaults have to be
+// visible to modules in the root namespace (hardware/qcom-caf/*).
+cc_defaults {
+    name: "generated_kernel_header_defaults",
+    export_include_dirs: ["prebuilt/kernel-headers"],
+    vendor_available: true,
+    recovery_available: true,
+}
+
+cc_defaults {
+    name: "prebuilt_kernel_header_defaults",
+    export_include_dirs: ["prebuilt/kernel-headers"],
+    vendor_available: true,
+    recovery_available: true,
 }
 
 install_symlink {

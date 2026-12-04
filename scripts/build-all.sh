@@ -81,6 +81,7 @@ stage_prep() {
     fi
 
     mkdir -p "${DEVICE_DIR}/prebuilt/kernel-headers"
+    : > "${DEVICE_DIR}/prebuilt/kernel-headers/.keep"
 
     log "installing the local manifest"
     mkdir -p .repo/local_manifests
@@ -143,6 +144,7 @@ stage_kernel() {
     # end in "kernel-headers", and that directory is itself the include root
     rm -rf "${DEVICE_DIR}/prebuilt/kernel-headers"
     mkdir -p "${DEVICE_DIR}/prebuilt/kernel-headers"
+    : > "${DEVICE_DIR}/prebuilt/kernel-headers/.keep"
     cp -a "${kdir}/out/usr/include/." "${DEVICE_DIR}/prebuilt/kernel-headers/"
     log "kernel headers copied to ${DEVICE_DIR}/prebuilt/kernel-headers"
     ls "${DEVICE_DIR}/prebuilt/kernel-headers" | head -5
@@ -251,21 +253,21 @@ PYEOF
     log "export_cflags select() handled"
 }
 
-# CipherOS' build/soong rewrites header_libs entries "qti_kernel_headers" and
-# "generated_kernel_headers" to "device_kernel_headers" (cc/cc.go); that module
-# already exists in AOSP's build/soong/Android.bp and is fed by
-# TARGET_BOARD_KERNEL_HEADERS, but the `cc_defaults` the LineageOS CAF repos put
-# in `defaults:` are not defined anywhere on CipherOS. Add just those.
+# The kernel header cc_defaults now live in the device tree's own Android.bp
+# (they must be in the root namespace for hardware/qcom-caf to see them), so all
+# this stage has to do is remove the block older revisions of this script
+# appended to vendor/cipher/build/soong/Android.bp. That block referenced the
+# vendor-only device_kernel_headers module from modules that also have platform
+# variants, which soong rejects.
 patch_cipher_kernel_headers() {
     local f="${TREE}/vendor/cipher/build/soong/Android.bp"
-    if [[ ! -f "$f" ]]; then
-        log "no vendor/cipher/build/soong/Android.bp -- skipping"
+    [[ -f "$f" ]] || return 0
+    local marker="added by device/xiaomi/miatoll"
+    if ! grep -qF -- "$marker" "$f"; then
+        log "no stale kernel header block in vendor/cipher/build/soong"
         return 0
     fi
-    local marker="added by device/xiaomi/miatoll"
-    if grep -qF -- "$marker" "$f"; then
-        # drop our previous block (always appended at the end) and rewrite it
-        python3 - "$f" "$marker" <<'PYEOF'
+    python3 - "$f" "$marker" <<'PYEOF'
 import sys
 path, marker = sys.argv[1], sys.argv[2]
 with open(path) as fh:
@@ -280,33 +282,7 @@ for line in lines:
 with open(path, "w") as fh:
     fh.writelines(out)
 PYEOF
-        log "removed previous kernel header block from vendor/cipher/build/soong"
-    fi
-    cat >> "$f" <<'BPEOF'
-
-// --- added by device/xiaomi/miatoll (CipherOS) -----------------------------
-// CAF repos use defaults: ["generated_kernel_header_defaults"]; CipherOS maps
-// qti_kernel_headers/generated_kernel_headers to device_kernel_headers in
-// build/soong/cc/cc.go. device_kernel_headers comes from build/soong itself and
-// pulls its include dirs from TARGET_BOARD_KERNEL_HEADERS (filled in by
-// device/xiaomi/miatoll/scripts/build-all.sh kernel).
-cc_defaults {
-    name: "generated_kernel_header_defaults",
-    header_libs: ["device_kernel_headers"],
-    export_header_lib_headers: ["device_kernel_headers"],
-    vendor_available: true,
-    recovery_available: true,
-}
-
-cc_defaults {
-    name: "prebuilt_kernel_header_defaults",
-    header_libs: ["device_kernel_headers"],
-    export_header_lib_headers: ["device_kernel_headers"],
-    vendor_available: true,
-    recovery_available: true,
-}
-BPEOF
-    log "added generated_kernel_header_defaults to vendor/cipher/build/soong"
+    log "removed stale kernel header block from vendor/cipher/build/soong"
 }
 
 stage_patch() {
