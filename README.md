@@ -416,6 +416,47 @@ Everything else (HALs, blobs, overlays, sepolicy rules, the camera hooks in
 * A duplicated `android.hardware.thermal-service.qti` entry (from the old
   "TimeKeep" block) was removed.
 
+### Alignment with vendor/cipher
+
+Checked against `CipherOS/android_vendor_cipher@seventeen` and
+`CipherOS/android_build@seventeen`; this tree follows their conventions rather
+than working around them.
+
+- **Product makefile** mirrors `vendor/cipher/product/cipher_sampledevice.mk`:
+  `core_64_bit.mk` -> `full_base_telephony.mk` -> `device.mk` ->
+  `vendor/cipher/config/common_full_phone.mk`, with every `CIPHER_*` /
+  `TARGET_BOOT_ANIMATION_RES` flag set *before* the inherit, because
+  `vendor/cipher/config/common.mk` bakes them into
+  `PRODUCT_SYSTEM_DEFAULT_PROPERTIES` at inherit time.
+- **BoardConfigCipher.mk comes for free.** `build/make/core/config.mk` includes
+  `vendor/cipher/config/BoardConfigCipher.mk` when `CIPHER_BUILD` is set, and
+  that variable is assigned by `vendor/cipher/config/common.mk` during product
+  config -- which runs first, because `config.mk` includes `envsetup.mk`
+  (product config, board config) before that point. `BoardConfigCipher.mk` then
+  pulls in `BoardConfigQcom.mk` (`BOARD_USES_QCOM_HARDWARE`) and
+  `BoardConfigSoong.mk` (the `lineageGlobalVars` / `lineageQcomVars` Soong
+  config vars, including `target_init_vendor_lib`, which is why `device.mk` can
+  export `TARGET_INIT_VENDOR_LIB`). The device BoardConfig keeps a fallback to
+  `vendor/lineage/config/BoardConfigLineage.mk` so the tree also builds outside
+  CipherOS.
+- **`m bacon` is the right target**: `vendor/cipher/build/tasks/bacon.mk` defines
+  the `bacon` goal, which wraps `INTERNAL_OTA_PACKAGE_TARGET` and runs
+  `vendor/cipher/build/tools/cipher.sh`.
+- **RBE is injected by `build/make/core/rbe.mk`**, which appends rewrapper to
+  `CC_WRAPPER` / `CXX_WRAPPER` and is gated on `USE_REWRAPPER`. Both
+  `USE_RBE` and `USE_REWRAPPER` are pinned to false in `BoardConfig.mk`; the
+  separate soong-side `remote_*` rule bindings are handled in
+  `scripts/build-all.sh` (or standalone via
+  `scripts/fix-soong-remote-bindings.sh`).
+- **No kernel.mk here either.** `vendor/cipher/build/tasks` carries no
+  `core/tasks/kernel.mk`, so nothing installs `$(PRODUCT_OUT)/kernel`; see
+  `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS` in `device.mk`.
+- `vendor/cipher/build/soong/Android.bp` provides the `lineage*Vars` soong config
+  module types plus `kernel_headers { name: "device_kernel_headers_system" }`.
+  It does *not* provide `generated_kernel_header_defaults`, so the CAF kernel
+  header wrappers still need the shim published by
+  `scripts/build-all.sh` into `vendor/miatoll-kernel-headers`.
+
 ### ROM side requirements (porting notes)
 
 These are *not* device-tree issues, but they are required for a booting CipherOS

@@ -6,12 +6,15 @@
 DEVICE_PATH := device/xiaomi/miatoll
 
 # Keep the build local.
-# With USE_RBE enabled, soong tags rules with a "remote_enabled" binding. Only
-# Android's RBE-aware ninja accepts that key; the prebuilt ninja in this tree
-# rejects it ("unexpected variable 'remote_enabled'"), and reclient has no
-# credentials here anyway (cipd drops to anonymous mode). Setting it here
-# overrides an exported USE_RBE in the shell, which a plain 'm bacon' would
-# otherwise inherit.
+# build/make/core/rbe.mk (included from core/config.mk, after board config) is
+# what appends rewrapper to CC_WRAPPER/CXX_WRAPPER, and it keys off
+# USE_REWRAPPER, not USE_RBE -- so both are pinned here rather than only the one
+# that shows up in the config dump. Overriding them at board level wins over an
+# exported USE_RBE/USE_REWRAPPER in the shell that a plain 'm bacon' inherits.
+# Separately, soong tags rules as remotely eligible regardless of these switches;
+# the prebuilt ninja here only accepts the reserved rule bindings, which is
+# handled in scripts/build-all.sh (patch_soong_remote_exec /
+# patch_blueprint_remote_binding) or by scripts/fix-soong-remote-bindings.sh.
 USE_RBE := false
 USE_REWRAPPER := false
 
