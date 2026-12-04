@@ -40,12 +40,17 @@
   <project path="hardware/xiaomi"
            name="arshad-jamil33/android_hardware_xiaomi"
            remote="github" revision="17" />
+  <!-- MIUI camera (device tree + prebuilt blobs) -->
   <project path="device/xiaomi/miuicamera-miatoll"
-           name="arshad-jamil33/android_device_xiaomi_miuicamera-miatoll"
+           name="Saamitk/android_device_xiaomi_miuicamera-miatoll"
            remote="github" revision="17" />
   <project path="vendor/xiaomi/miuicamera-miatoll"
-           name="arshad-jamil33/android_vendor_xiaomi_miuicamera-miatoll"
+           name="Saamitk/android_vendor_xiaomi_miuicamera-miatoll"
            remote="github" revision="17" />
+  <!-- Dolby Atmos / Dolby Audio codecs, wrapped up as vendor/dolby -->
+  <project path="vendor/dolby"
+           name="AndroidOne-Experience/vendor_dolby"
+           remote="github" revision="v1.3" />
 
   <!-- ============ LineageOS HALs used by this device tree ============
        android.hardware.power-service.lineage-libperfmgr,

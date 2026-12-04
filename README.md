@@ -67,9 +67,10 @@ repo sync -c --force-sync --optimized-fetch --no-tags \
 |------|------------|--------|
 | `vendor/xiaomi/miatoll` | [`Saamitk/android_vendor_xiaomi_miatoll`](https://github.com/Saamitk/android_vendor_xiaomi_miatoll) | `17` (`17-clo`, `17-shinkai` also exist) |
 | `kernel/xiaomi/sm6250` | [`Saamitk/Skynet`](https://github.com/Saamitk/Skynet) | `main` |
-| `hardware/xiaomi` | `arshad-jamil33/android_hardware_xiaomi` | `17` |
-| `device/xiaomi/miuicamera-miatoll` | `arshad-jamil33/android_device_xiaomi_miuicamera-miatoll` | `17` |
-| `vendor/xiaomi/miuicamera-miatoll` | `arshad-jamil33/android_vendor_xiaomi_miuicamera-miatoll` | `17` |
+| `hardware/xiaomi` | [`arshad-jamil33/android_hardware_xiaomi`](https://github.com/arshad-jamil33/android_hardware_xiaomi) | `17` |
+| `device/xiaomi/miuicamera-miatoll` | [`Saamitk/android_device_xiaomi_miuicamera-miatoll`](https://github.com/Saamitk/android_device_xiaomi_miuicamera-miatoll) | `17` |
+| `vendor/xiaomi/miuicamera-miatoll` | [`Saamitk/android_vendor_xiaomi_miuicamera-miatoll`](https://github.com/Saamitk/android_vendor_xiaomi_miuicamera-miatoll) | `17` |
+| `vendor/dolby` | [`AndroidOne-Experience/vendor_dolby`](https://github.com/AndroidOne-Experience/vendor_dolby) | `v1.3` (`v1.2`, `v1.1_atmos`, `v1.1-motorola` also exist) |
 
 > If your synced CipherOS manifest already provides one of the repositories in
 > `local_manifests/miatoll.xml` (for example when CipherOS adds the LineageOS
@@ -122,7 +123,57 @@ adb reboot sideload
 adb sideload skynet-17R-XXXX.zip   # kernel only, keeps the ROM
 ```
 
-### 3. CipherOS flags
+### 3. MIUI camera
+
+LineageOS' MIUI camera port, from your two repos: the device tree
+(`device/xiaomi/miuicamera-miatoll`) and the prebuilt blob tree
+(`vendor/xiaomi/miuicamera-miatoll`), both on branch `17`.
+
+The device tree already picks them up, so nothing else is needed:
+
+* `device.mk` inherits `device/xiaomi/miuicamera-miatoll/device.mk` (which in
+  turn inherits `vendor/xiaomi/miuicamera-miatoll/miuicamera-miatoll-vendor.mk`).
+* `BoardConfig.mk` ends with `-include device/xiaomi/miuicamera-miatoll/BoardConfig.mk`,
+  which wires `TARGET_SYSTEM_PROP`, the system-ext private sepolicy and the
+  vendor sepolicy of the camera tree.
+
+That packages `MiuiCamera` + `MiuiExtraPhoto`, the ArcSoft gallery libs, the
+Arm64 JNI libs (`libcamera_*_jni.xiaomi`), the privapp/hidden-API allowlists and
+`libgui_shim_miuicamera`. Aperture is still built as well — if you want the MIUI
+camera to be the only one, delete the `ApertureMiatoll` block in `device.mk`
+(and optionally `overlay/packages/apps/Aperture`).
+
+### 4. Dolby Atmos
+
+`vendor/dolby` (branch `v1.3`) provides Dolby Atmos/DAX (`DolbyDaxUI`,
+`persist.vendor.audio_fx.current=dolby`), the DMS/DAP HIDL services and
+firmware, the Dolby volume leveller (`dvl`) effects, and the Dolby Audio codecs
+(AC3 / EAC3 / EAC3-JOC / AC4).
+
+* `device.mk` inherits `vendor/dolby/dolby-setup.mk`, which pulls in the
+  prebuilts, HIDL manifests, sepolicy, DAX config and the Dolby codec XML.
+* `audio/audio_effects.xml` is already carrying the Dolby `dap`, `dvl`,
+  `gamedap` and `vqe` libraries/effects (the file is installed verbatim into
+  `vendor/etc/`), so the DAX UI has working effect hooks.
+* Dolby Vision stays disabled (`TARGET_SUPPORTS_DOVI` unset): the miatoll panels
+  are not DoVi certified.
+
+The only piece the device tree cannot own is the codec list: the top-level
+`vendor/etc/media_codecs.xml` ships inside
+`hardware/qcom-caf/sm8150/media` (`conf_files/atoll/media_codecs.xml`). Add one
+line to it so the Dolby codecs get registered:
+
+```bash
+sed -i 's|<MediaCodecs>|<MediaCodecs>\n    <Include href="media_codecs_dolby.xml" />|' \
+    hardware/qcom-caf/sm8150/media/conf_files/atoll/media_codecs.xml
+```
+
+`vendor/dolby/dolby-setup.mk` installs its `media_codecs_dolby.xml`, which is
+itself just `<Include href="media_codecs_dolby_audio.xml"/>` +
+`<Include href="media_codecs_dolby_vision.xml"/>`. Skip the patch and the DAX
+effects still work — you only lose playback of AC3/EAC3/AC4 files.
+
+### 5. CipherOS flags
 
 All flags live in [`cipher_miatoll.mk`](cipher_miatoll.mk):
 
@@ -138,11 +189,134 @@ All flags live in [`cipher_miatoll.mk`](cipher_miatoll.mk):
 `TARGET_BOOT_ANIMATION_RES := 1080` is set as well, so the CipherOS boot
 animation is picked at the correct resolution.
 
+### 6. Full build walkthrough (start to end)
+
+Everything from an empty directory to a flashable zip. `$TREE` is your source
+root, `~/bin` is where the kernel toolchain goes.
+
+**0. Host packages** (Ubuntu 22.04/24.04, ≥ 400 GB disk, ≥ 16 GB RAM + swap):
+
+```bash
+sudo apt update && sudo apt install -y \
+  bc bison build-essential ccache curl flex g++-multilib gcc-multilib git \
+  git-lfs gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev \
+  liblz4-tool libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush \
+  python3 rsync schedtool squashfs-tools xsltproc zip zlib1g-dev openjdk-21-jdk
+git lfs install
+```
+
+**1. `repo`**
+
+```bash
+mkdir -p ~/bin && export PATH=~/bin:$PATH
+curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+chmod a+x ~/bin/repo
+git config --global user.name  "Your Name"
+git config --global user.email "you@example.com"
+```
+
+**2. CipherOS manifest + device tree**
+
+```bash
+export TREE=~/cipher
+mkdir -p "$TREE" && cd "$TREE"
+
+repo init -u https://github.com/CipherOS/android_manifest.git -b seventeen --git-lfs
+git clone https://github.com/Saamitk/device_xiaomi_miatoll.git -b 17 device/xiaomi/miatoll
+```
+
+**3. Local manifest (CAF hardware, LineageOS sepolicy, kernel paths)**
+
+```bash
+mkdir -p .repo/local_manifests
+cp device/xiaomi/miatoll/local_manifests/miatoll.xml .repo/local_manifests/00-miatoll.xml
+```
+
+**4. Sync** (1–3 hours on a normal connection; `-j` ≤ `nproc`)
+
+```bash
+repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --prune
+```
+
+The device tree, `vendor/xiaomi/miatoll`, `kernel/xiaomi/sm6250`,
+`device/xiaomi/miuicamera-miatoll`, `vendor/xiaomi/miuicamera-miatoll` and
+`vendor/dolby` come from the local manifest / `cipher.dependencies`, *not* from
+the CipherOS manifest — check them with `ls vendor/dolby` etc. before building.
+
+**5. Kernel (SKYNET)** — must happen before `m bacon`:
+
+```bash
+mkdir -p ~/bin/clang && cd "$TREE"
+git clone --depth 1 https://github.com/kdrag0n/proton-clang.git ~/bin/clang
+cd kernel/xiaomi/sm6250
+./scripts/build.sh --clang-dir ~/bin/clang/bin --jobs $(nproc --all) \
+                   --no-polly --target Image
+cp out/arch/arm64/boot/Image "$TREE"/device/xiaomi/miatoll/prebuilt/Image
+```
+
+**6. Dolby codec registration** (optional, see [4. Dolby Atmos](#4-dolby-atmos)):
+
+```bash
+cd "$TREE"
+sed -i 's|<MediaCodecs>|<MediaCodecs>\n    <Include href="media_codecs_dolby.xml" />|' \
+    hardware/qcom-caf/sm8150/media/conf_files/atoll/media_codecs.xml
+```
+
+**7. ccache** (optional but strongly recommended — halves rebuild time)
+
+```bash
+export USE_CCACHE=1
+export CCACHE_EXEC=$(command -v ccache)
+export CCACHE_DIR=~/.ccache
+ccache -M 50G -F 0
+```
+
+**8. Build**
+
+```bash
+cd "$TREE"
+. build/envsetup.sh
+lunch cipher_miatoll-cp4a-userdebug
+m bacon -j$(nproc --all)
+```
+
+Output: `out/target/product/miatoll/CipherOS-*-miatoll-*.zip`
+(`boot.img`, `recovery.img`, `dtbo.img`, `super_empty.img` sit next to it).
+
+Build flavours:
+
+```bash
+CIPHER_GAPPS=true  m bacon -j$(nproc --all)   # with GApps
+CIPHER_OFFICIAL=true CIPHER_GAPPS=false m bacon -j$(nproc --all)  # maintainer build
+```
+
+**9. Flash** (miatoll is A-only / non-A-B, needs a recovery)
+
+```bash
+adb reboot bootloader
+fastboot flash recovery out/target/product/miatoll/recovery.img
+fastboot reboot recovery          # or: fastboot boot out/target/product/miatoll/recovery.img
+# in recovery: Factory reset -> Format data/factory reset (first install only)
+adb sideload out/target/product/miatoll/CipherOS-*-miatoll-*.zip
+```
+
+For a dirty upgrade from an older CipherOS/LineageOS build just `adb sideload`
+the zip from recovery; `-w`/format data is only needed when the data layout or
+the signing keys changed.
+
 ### What changed compared to the LineageOS/MistOS tree
 
 * Dependencies point at your own trees:
-  `Saamitk/android_vendor_xiaomi_miatoll` (`17`) for blobs and
-  `Saamitk/Skynet` (`main`) as `kernel/xiaomi/sm6250`.
+  `Saamitk/android_vendor_xiaomi_miatoll` (`17`) for blobs,
+  `Saamitk/Skynet` (`main`) as `kernel/xiaomi/sm6250`, the two
+  `Saamitk` MIUI-camera trees (`17`) and `AndroidOne-Experience/vendor_dolby`
+  (`v1.3`) as `vendor/dolby`.
+* Dolby is wired to `vendor/dolby/dolby-setup.mk` instead of the old
+  `hardware/dolby/dolby.mk`; `audio/audio_effects.xml` now also carries the
+  `dvl` library and the `dlb_*_listener` effects the DAX UI needs.
+* MIUI camera is a first-class part of the build (`device.mk` + `BoardConfig.mk`
+  of `device/xiaomi/miuicamera-miatoll`) instead of a dangling
+  `inherit-product-if-exists`.
 * `lineage_miatoll.mk` -> `cipher_miatoll.mk`, inheriting
   `vendor/cipher/config/common_full_phone.mk`; `PRODUCT_NAME := cipher_miatoll`
   and `COMMON_LUNCH_CHOICES` use the `cp4a` release config.
@@ -161,7 +335,7 @@ animation is picked at the correct resolution.
   old `FM2` module name.
 * MistOS-only properties (`ro.mist.*`) and flags (`MISTOS_MAINTAINER`,
   `MIST_BUILD_TYPE`, `WITH_GMS`, `BYPASS_CHARGE_SUPPORTED`, ...) were dropped.
-* `hardware/dolby`, `Aperture` and `LineageSDK` overlays, and the FM app are now
+* `Aperture`, `LineageSDK` overlays and the FM app are now
   optional (`inherit-product-if-exists` / repo-presence checks) so the tree does
   not hard-fail on a ROM that does not ship them.
 * The QTI thermal HAL and WLAN Soong namespaces are added explicitly: CipherOS'

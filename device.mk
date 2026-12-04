@@ -16,8 +16,12 @@ $(call inherit-product, hardware/qcom-caf/common/common.mk)
 PRODUCT_AAPT_CONFIG := normal
 PRODUCT_AAPT_PREF_CONFIG := xxhdpi
 
-# Dolby Atmos (optional, only available when hardware/dolby is synced)
-$(call inherit-product-if-exists, hardware/dolby/dolby.mk)
+# Dolby Atmos + Dolby Audio codecs (vendor/dolby, synced from
+# AndroidOne-Experience/vendor_dolby by the local manifest). The vendor makefile
+# also installs the Dolby HIDL manifests, sepolicy, dax config and the
+# AC3/EAC3/EAC3-JOC/AC4 codec XML. Dolby Vision (TARGET_SUPPORTS_DOVI) is left
+# off -- the miatoll panels are not DoVi certified.
+$(call inherit-product-if-exists, vendor/dolby/dolby-setup.mk)
 
 # Audio
 PRODUCT_PACKAGES += \
@@ -400,5 +404,9 @@ PRODUCT_PACKAGES += \
 # Inherit proprietary targets
 $(call inherit-product, vendor/xiaomi/miatoll/miatoll-vendor.mk)
 
-# Miui-Camera
+# MIUI camera
+# device/xiaomi/miuicamera-miatoll + vendor/xiaomi/miuicamera-miatoll (both synced
+# from Saamitk, branch 17). Adds MiuiCamera/MiuiExtraPhoto, their privapp
+# allowlists, the libgui shim and the camera sepolicy; the matching
+# BoardConfig.mk is -included at the bottom of BoardConfig.mk.
 $(call inherit-product-if-exists, device/xiaomi/miuicamera-miatoll/device.mk)

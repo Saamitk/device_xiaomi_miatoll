@@ -18,15 +18,21 @@
     "remote": "github"
   },
   {
-    "repository": "arshad-jamil33/android_device_xiaomi_miuicamera-miatoll",
+    "repository": "Saamitk/android_device_xiaomi_miuicamera-miatoll",
     "target_path": "device/xiaomi/miuicamera-miatoll",
     "branch": "17",
     "remote": "github"
   },
   {
-    "repository": "arshad-jamil33/android_vendor_xiaomi_miuicamera-miatoll",
+    "repository": "Saamitk/android_vendor_xiaomi_miuicamera-miatoll",
     "target_path": "vendor/xiaomi/miuicamera-miatoll",
     "branch": "17",
+    "remote": "github"
+  },
+  {
+    "repository": "AndroidOne-Experience/vendor_dolby",
+    "target_path": "vendor/dolby",
+    "branch": "v1.3",
     "remote": "github"
   }
 ]
