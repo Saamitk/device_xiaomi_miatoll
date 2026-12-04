@@ -107,6 +107,17 @@ stage_kernel() {
         git clone --depth 1 https://github.com/kdrag0n/proton-clang.git "$CLANG_DIR"
     fi
 
+    # proton-clang ships an old GNU ld in bin/ld. build.sh sets HOSTLD=ld and
+    # prepends the clang dir to PATH, so host tools (fixdep et al.) would be
+    # linked with a binutils that cannot read glibc >= 2.38 (.relr.dyn) ->
+    # "ld: unknown type [0x13] section `.relr.dyn'". Drop it, keep ld.lld.
+    if [[ -e "${CLANG_DIR}/bin/ld" ]]; then
+        rm -f "${CLANG_DIR}/bin/ld"
+        log "removed ${CLANG_DIR}/bin/ld so HOSTLD resolves to the system ld"
+    fi
+    command -v ld >/dev/null 2>&1 || die "no host ld in PATH (install binutils)"
+    log "host ld: $(command -v ld) -- $(ld --version | head -n1)"
+
     cd "$kdir"
     local ksu_args=()
     if [[ "$NO_KSU" == "1" ]]; then
