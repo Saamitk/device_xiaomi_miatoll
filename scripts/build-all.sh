@@ -459,6 +459,51 @@ PYEOF
     log "patched hardware/xiaomi/packages/EsimSwitcher/Android.bp"
 }
 
+# Belt and braces for the "remote_enabled" rule binding: soong's patch above
+# stops rules from being marked remote, but this one removes the binding from the
+# writer itself so the ninja file stays parseable even if a rule slips through.
+# The key is emitted from build/blueprint, which ninja links into soong_build;
+# prefixing the emitted name with "#" turns the line into a ninja comment, which
+# the lexer drops wherever it appears, rule blocks included.
+patch_blueprint_remote_binding() {
+    local dir="${TREE}/build/blueprint"
+    [[ -d "$dir" ]] || { log "no build/blueprint -- skipping"; return 0; }
+    local files out
+    files="$(grep -rl 'remote_enabled' "$dir" --include=*.go 2>/dev/null || true)"
+    if [[ -z "$files" ]]; then
+        log "blueprint emits no remote_enabled binding"
+        return 0
+    fi
+    # shellcheck disable=SC2086
+    out="$(python3 - $files <<'PYEOF'
+import re
+import sys
+
+# Only touch string literals: the key is written out as text, so a "#" prefix
+# turns the emitted line into a ninja comment. Identifiers are left alone so the
+# Go source still compiles.
+pattern = re.compile(r'"([^"\n]*)remote_enabled([^"\n]*)"')
+changed = []
+for path in sys.argv[1:]:
+    src = open(path).read()
+    if "#remote_enabled" in src:
+        continue
+    new_src = pattern.sub(
+        lambda m: '"' + m.group(1) + "#remote_enabled" + m.group(2) + '"', src)
+    if new_src != src:
+        open(path, "w").write(new_src)
+        changed.append(path)
+print("\n".join(changed))
+PYEOF
+)"
+    if [[ -n "$out" ]]; then
+        log "patched build/blueprint (remote_enabled is emitted as a comment)"
+        printf '%s\n' "$out"
+    else
+        log "blueprint remote_enabled already neutralised"
+    fi
+}
+
 # Soong 17 marks rules that may run remotely (.Remote in python/python.go,
 # python/proto.go, genrule). Blueprint turns that into a "remote_enabled" rule
 # binding, which only siso and Android's RBE-aware ninja accept -- the stock ninja
@@ -573,6 +618,7 @@ stage_patch() {
     patch_xiaomi_esim_switcher
     patch_xiaomi_euicc
     patch_soong_remote_exec
+    patch_blueprint_remote_binding
     patch_wfd_aidl_conflict
 }
 
