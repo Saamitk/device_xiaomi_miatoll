@@ -15,7 +15,8 @@
 #
 # Environment overrides:
 #   TREE=~/cipher            source root                (default: ~/cipher)
-#   JOBS=$(nproc)            parallelism
+#   JOBS=$(nproc)            build parallelism
+#   SYNC_JOBS=4              repo sync parallelism (low on purpose: GitHub rate limits)
 #   CLANG_DIR=~/bin/clang    proton-clang checkout      (default: ~/bin/clang)
 #   DEVICE_REPO=<git url>    device tree to clone       (default: Saamitk/device_xiaomi_miatoll)
 #   DEVICE_BRANCH=17         device tree branch
@@ -34,6 +35,7 @@ else
 fi
 
 JOBS="${JOBS:-$(nproc --all)}"
+SYNC_JOBS="${SYNC_JOBS:-4}"
 CLANG_DIR="${CLANG_DIR:-$HOME/bin/clang}"
 DEVICE_REPO="${DEVICE_REPO:-https://github.com/Saamitk/device_xiaomi_miatoll.git}"
 DEVICE_BRANCH="${DEVICE_BRANCH:-17}"
@@ -78,8 +80,8 @@ stage_prep() {
     cp "${DEVICE_DIR}/local_manifests/miatoll.xml" \
        .repo/local_manifests/00-miatoll.xml
 
-    log "repo sync -j${JOBS} (this is the long one)"
-    repo sync -c -j"$JOBS" --force-sync --no-clone-bundle --no-tags --prune
+    log "repo sync -j${SYNC_JOBS} (this is the long one; GitHub rate limits)"
+    repo sync -c -j"$SYNC_JOBS" --force-sync --no-clone-bundle --no-tags --prune
 
     log "synced. key paths:"
     for p in vendor/xiaomi/miatoll vendor/xiaomi/miuicamera-miatoll \

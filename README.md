@@ -56,8 +56,8 @@ and `hardware/qcom-caf/sm8150/Android.bp`) that `repo` cannot create from
 
 ```bash
 cp local_manifests/miatoll.xml .repo/local_manifests/00-miatoll.xml
-repo sync -c --force-sync --optimized-fetch --no-tags \
-          --no-clone-bundle --prune -j$(nproc --all)
+repo sync -c -j4 --force-sync --optimized-fetch --no-tags \
+          --no-clone-bundle --prune
 ```
 
 `cipher.dependencies` is picked up by `vendor/cipher/build/tools/roomservice.py`
@@ -243,10 +243,11 @@ mkdir -p .repo/local_manifests
 cp device/xiaomi/miatoll/local_manifests/miatoll.xml .repo/local_manifests/00-miatoll.xml
 ```
 
-**4. Sync** (1–3 hours on a normal connection; `-j` ≤ `nproc`)
+**4. Sync** (1–4 hours on a normal connection; keep `-j4` — GitHub rate-limits
+aggressive syncs and starts answering `429`/`403` to `repo`)
 
 ```bash
-repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --prune
+repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --prune
 ```
 
 The device tree, `vendor/xiaomi/miatoll`, `kernel/xiaomi/sm6250`,
