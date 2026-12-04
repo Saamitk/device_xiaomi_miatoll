@@ -447,28 +447,57 @@ PYEOF
     log "patched hardware/xiaomi/packages/EsimSwitcher/Android.bp"
 }
 
-# libwfdservice is a blob linked against android.media.audio.common.types-V5,
-# while the platform now needs V6 (libmedia -> libaudiobase), and soong refuses
-# two versions of one aidl_interface in a single variant. Nothing can be added to
-# fix that, so drop the stale declaration: the blob still installs, but the WFD
-# service cannot load without its V5 library (Wi-Fi Display is the only thing
-# affected).
+# libwfdservice is a system_ext blob built against the stock image's audio AIDL
+# (android.media.audio.common.types V5, audioclient-types, libaudioclient,
+# libaudiofoundation), while the platform now needs V6: libmedia -> libaudiobase
+# pulls V6, and soong refuses two versions of one aidl_interface in a variant.
+# The list is build metadata only for a prebuilt (check_elf_files is off), so drop
+# the audio entries from that one module. The blob still installs; the WFD service
+# cannot load without its V5 library, so Wi-Fi Display is what this costs.
 patch_wfd_aidl_conflict() {
     local f="${TREE}/vendor/xiaomi/miatoll/Android.bp"
     [[ -f "$f" ]] || { log "no vendor blob Android.bp -- skipping"; return 0; }
-    if ! grep -q '"android.media.audio.common.types-V5-cpp"' "$f"; then
-        log "no stale V5 audio AIDL dependency in the blobs"
-        return 0
-    fi
     python3 - "$f" <<'PYEOF'
 import sys
+
 path = sys.argv[1]
-lines = open(path).readlines()
-out = [l for l in lines if '"android.media.audio.common.types-V5-cpp"' not in l]
-open(path, "w").writelines(out)
-print("dropped android.media.audio.common.types-V5-cpp")
+text = open(path).read()
+targets = (
+    '"android.media.audio.common.types-V5-cpp"',
+    '"audioclient-types-aidl-cpp"',
+    '"libaudioclient"',
+    '"libaudiofoundation"',
+)
+name = 'name: "libwfdservice",'
+i = text.find(name)
+if i < 0:
+    print("libwfdservice not found")
+    sys.exit(0)
+brace = text.rfind("{", 0, i)
+line_start = text.rfind("\n", 0, brace) + 1
+depth = 0
+end = None
+for j in range(brace, len(text)):
+    if text[j] == "{":
+        depth += 1
+    elif text[j] == "}":
+        depth -= 1
+        if depth == 0:
+            end = j + 1
+            break
+if end is None:
+    print("could not parse libwfdservice block")
+    sys.exit(1)
+block = text[line_start:end]
+kept = [l for l in block.splitlines(True) if not any(t in l for t in targets)]
+new = "".join(kept)
+if new == block:
+    print("already clean")
+    sys.exit(0)
+open(path, "w").write(text[:line_start] + new + text[end:])
+print("dropped %d stale audio dependency line(s)" % (len(block.splitlines()) - len(kept)))
 PYEOF
-    log "patched vendor/xiaomi/miatoll/Android.bp (WFD audio AIDL version)"
+    log "patched vendor/xiaomi/miatoll/Android.bp (libwfdservice audio deps)"
 }
 
 stage_patch() {
