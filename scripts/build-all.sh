@@ -213,6 +213,31 @@ stage_kernel() {
     # $(PRODUCT_OUT)/dtb.img for BOARD_INCLUDE_DTB_IN_BOOTIMG and
     # $(PRODUCT_OUT)/dtbo.img for the recovery image / dtbo partition.
     local bootout="${kdir}/out/arch/arm64/boot"
+
+    # dtb.img is special: its prerequisites are DTB_OBJS, which the kernel's
+    # arch/arm64/boot/Makefile computes with $(shell find $(obj)/dts -name *.dtb)
+    # -- at parse time, so an empty dtb tree yields no prerequisites and the cat
+    # rule never produces anything. Build dtbs first, then retry, then fall back
+    # to concatenating them ourselves (that is exactly what the kernel rule does).
+    if [[ ! -s "${bootout}/dtb.img" ]]; then
+        log "building dtbs (needed before dtb.img)"
+        ./scripts/build.sh --clang-dir "${CLANG_DIR}/bin" --jobs "$JOBS" \
+                           --no-polly --target dtbs "${ksu_args[@]}" \
+            || log "WARNING: dtbs target failed"
+        ./scripts/build.sh --clang-dir "${CLANG_DIR}/bin" --jobs "$JOBS" \
+                           --no-polly --target dtb.img "${ksu_args[@]}" \
+            || log "WARNING: dtb.img target failed"
+    fi
+    if [[ ! -s "${bootout}/dtb.img" ]]; then
+        local dtb_list
+        dtb_list="$(find "${bootout}/dts" -name '*.dtb' 2>/dev/null | sort || true)"
+        if [[ -n "$dtb_list" ]]; then
+            # shellcheck disable=SC2086
+            cat $dtb_list > "${bootout}/dtb.img"
+            log "assembled dtb.img from $(printf '%s\n' "$dtb_list" | wc -l) dtbs"
+        fi
+    fi
+
     local artifact
     for artifact in dtb.img dtbo.img; do
         if [[ ! -f "${bootout}/${artifact}" ]]; then
@@ -221,7 +246,7 @@ stage_kernel() {
                                --no-polly --target "${artifact}" "${ksu_args[@]}" \
                 || log "WARNING: ${artifact} build failed"
         fi
-        if [[ -f "${bootout}/${artifact}" ]]; then
+        if [[ -s "${bootout}/${artifact}" ]]; then
             cp "${bootout}/${artifact}" "${DEVICE_DIR}/prebuilt/${artifact}"
             log "kernel ${artifact} copied to ${DEVICE_DIR}/prebuilt/${artifact}"
         else
@@ -721,7 +746,7 @@ stage_build() {
     local kboot="${TREE}/kernel/xiaomi/sm6250/out/arch/arm64/boot"
     local art
     for art in dtb.img dtbo.img; do
-        if [[ -f "${kboot}/${art}" && ! -f "${DEVICE_DIR}/prebuilt/${art}" ]]; then
+        if [[ -s "${kboot}/${art}" && ! -s "${DEVICE_DIR}/prebuilt/${art}" ]]; then
             cp "${kboot}/${art}" "${DEVICE_DIR}/prebuilt/${art}"
             log "staged ${art} from the kernel out dir"
         fi
