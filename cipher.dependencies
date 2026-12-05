@@ -1,0 +1,68 @@
+[
+  {
+    "repository": "Saamitk/android_vendor_xiaomi_miatoll",
+    "target_path": "vendor/xiaomi/miatoll",
+    "branch": "17",
+    "remote": "github"
+  },
+  {
+    "repository": "Saamitk/Skynet",
+    "target_path": "kernel/xiaomi/sm6250",
+    "branch": "main",
+    "remote": "github"
+  },
+  {
+    "repository": "LineageOS/android_hardware_xiaomi",
+    "target_path": "hardware/xiaomi",
+    "branch": "lineage-24.0",
+    "remote": "github"
+  },
+  {
+    "repository": "LineageOS/android_hardware_sony_timekeep",
+    "target_path": "hardware/sony/timekeep",
+    "branch": "lineage-24.0",
+    "remote": "github"
+  },
+  {
+    "repository": "Saamitk/android_device_xiaomi_miuicamera-miatoll",
+    "target_path": "device/xiaomi/miuicamera-miatoll",
+    "branch": "17",
+    "remote": "github"
+  },
+  {
+    "repository": "Saamitk/android_vendor_xiaomi_miuicamera-miatoll",
+    "target_path": "vendor/xiaomi/miuicamera-miatoll",
+    "branch": "17",
+    "remote": "github"
+  },
+  {
+    "repository": "AndroidOne-Experience/vendor_dolby",
+    "target_path": "vendor/dolby",
+    "branch": "v1.3",
+    "remote": "github"
+  },
+  {
+    "repository": "LineageOS/android_vendor_qcom_opensource_interfaces",
+    "target_path": "vendor/qcom/opensource/interfaces",
+    "branch": "lineage-24.0",
+    "remote": "github"
+  },
+  {
+    "repository": "LineageOS/android_external_json-c",
+    "target_path": "external/json-c",
+    "branch": "lineage-24.0",
+    "remote": "github"
+  },
+  {
+    "repository": "LineageOS/android_vendor_qcom_opensource_wfd-commonsys",
+    "target_path": "vendor/qcom/opensource/wfd-commonsys",
+    "branch": "lineage-24.0",
+    "remote": "github"
+  },
+  {
+    "repository": "LineageOS/android_vendor_codeaurora_telephony",
+    "target_path": "vendor/codeaurora/telephony",
+    "branch": "lineage-24.0",
+    "remote": "github"
+  }
+]

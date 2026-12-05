@@ -15,3 +15,26 @@ install_symlink {
     installed_location: "firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini",
     symlink_target: "/vendor/etc/wifi/WCNSS_qcom_cfg.ini",
 }
+
+// /vendor/firmware_mnt is a modem partition mount point, and /vendor is
+// read-only at boot, so the directory has to be baked into the image. It cannot
+// be created with a PRODUCT_COPY_FILES entry: fsgen picks the module factory by
+// string prefix, "firmware_mnt" matches the "firmware" factory, and
+// filepath.Rel("firmware", "firmware_mnt") is "../firmware_mnt" -- soong
+// rejects it with "Path is outside directory". Create a real directory under
+// etc/ instead and point /vendor/firmware_mnt at it; the kernel follows the
+// symlink when fstab mounts the modem partition over the path.
+prebuilt_etc {
+    name: "vendor_firmware_mnt_dir",
+    src: "rootdir/etc/mountpoint.keep",
+    filename: "mountpoint.keep",
+    sub_dir: "modem_mnt",
+    vendor: true,
+}
+
+install_symlink {
+    name: "vendor_firmware_mnt_symlink",
+    installed_location: "firmware_mnt",
+    symlink_target: "/vendor/etc/modem_mnt",
+    vendor: true,
+}

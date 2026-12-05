@@ -111,12 +111,13 @@ public:
     static unique_ptr<LocIpcRecver>
             getLocIpcInetTcpRecver(const shared_ptr<ILocIpcListener>& listener,
                                    const char* serverName, int32_t port);
-    inline static unique_ptr<LocIpcRecver>
+    // Defined at the bottom of this header: newer libc++ (clang r596125 here)
+    // instantiates ~unique_ptr in the body of the function that returns it, and
+    // that needs LocIpcRecver to be a complete type. It is only declared at this
+    // point and defined further down, which used to be tolerated.
+    static unique_ptr<LocIpcRecver>
             getLocIpcQrtrRecver(const shared_ptr<ILocIpcListener>& listener,
-                                int service, int instance) {
-        const shared_ptr<LocIpcQrtrWatcher> qrtrWatcher = nullptr;
-        return getLocIpcQrtrRecver(listener, service, instance, qrtrWatcher);
-    }
+                                int service, int instance);
     static unique_ptr<LocIpcRecver>
             getLocIpcQrtrRecver(const shared_ptr<ILocIpcListener>& listener,
                                 int service, int instance,
@@ -235,6 +236,13 @@ public:
     }
     inline virtual void abort() const override {}
 };
+
+inline unique_ptr<LocIpcRecver>
+LocIpc::getLocIpcQrtrRecver(const shared_ptr<ILocIpcListener>& listener,
+                            int service, int instance) {
+    const shared_ptr<LocIpcQrtrWatcher> qrtrWatcher = nullptr;
+    return getLocIpcQrtrRecver(listener, service, instance, qrtrWatcher);
+}
 
 }
 

@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+     CipherOS local manifest for the Xiaomi miatoll family
+     (Redmi Note 9 Pro / Note 9S / Note 9 Pro Max / POCO M2 Pro)
+
+     CipherOS' own manifest is plain AOSP + CipherOS forks; it has no
+     LineageOS/Qualcomm snippet and - more importantly - no `github` remote.
+     That remote is needed both by `cipher.dependencies` (roomservice) and by
+     the entries below.
+
+     Usage:
+         cp local_manifests/miatoll.xml .repo/local_manifests/00-miatoll.xml
+         then run "repo sync" as usual (see README.md for the full command).
+
+     If a repo is already provided by your CipherOS manifest, remove the
+     matching <project> line below to avoid a duplicate-path error.
+-->
+<manifest>
+
+  <remote name="github" fetch="https://github.com" />
+
+  <!--
+       Device tree itself. Uncomment when you are not maintaining it locally.
+
+       <project path="device/xiaomi/miatoll"
+                name="Saamitk/device_xiaomi_miatoll"
+                remote="github"
+                revision="17" />
+  -->
+
+  <!-- ==================== Device specific ==================== -->
+  <!-- vendor blobs: branch "17" (also available: 17-clo, 17-shinkai) -->
+  <project path="vendor/xiaomi/miatoll"
+           name="Saamitk/android_vendor_xiaomi_miatoll"
+           remote="github" revision="17" />
+  <!-- SKYNET kernel, 4.14.357-openela, source tree at the repo root -->
+  <project path="kernel/xiaomi/sm6250"
+           name="Saamitk/Skynet"
+           remote="github" revision="main" />
+  <!-- Xiaomi HALs (fingerprint AIDL service, sensors multihal, touch) -->
+  <project path="hardware/xiaomi"
+           name="LineageOS/android_hardware_xiaomi"
+           remote="github" revision="lineage-24.0" />
+  <!-- TimeKeep: persist/restore time on Qualcomm's read-only RTC -->
+  <project path="hardware/sony/timekeep"
+           name="LineageOS/android_hardware_sony_timekeep"
+           remote="github" revision="lineage-24.0" />
+  <!-- MIUI camera (device tree + prebuilt blobs) -->
+  <project path="device/xiaomi/miuicamera-miatoll"
+           name="Saamitk/android_device_xiaomi_miuicamera-miatoll"
+           remote="github" revision="17" />
+  <project path="vendor/xiaomi/miuicamera-miatoll"
+           name="Saamitk/android_vendor_xiaomi_miuicamera-miatoll"
+           remote="github" revision="17" />
+  <!-- Dolby Atmos / Dolby Audio codecs, wrapped up as vendor/dolby -->
+  <project path="vendor/dolby"
+           name="AndroidOne-Experience/vendor_dolby"
+           remote="github" revision="v1.3" />
+
+  <project path="hardware/lineage/interfaces"
+           name="LineageOS/android_hardware_lineage_interfaces"
+           remote="github" revision="lineage-24.0" />
+  <project path="device/lineage/sepolicy"
+           name="LineageOS/android_device_lineage_sepolicy"
+           remote="github" revision="lineage-24.0" />
+  <project path="hardware/google/pixel"
+           name="LineageOS/android_hardware_google_pixel"
+           remote="github" revision="lineage-24.0" />
+
+  <!-- ==================== Qualcomm CAF ====================
+       atoll/SM6250 belongs to the sm8150 UM family and uses the
+       legacy-um Qualcomm sepolicy.
+  -->
+  <project path="hardware/qcom-caf/common"
+           name="LineageOS/android_hardware_qcom-caf_common"
+           remote="github" revision="lineage-24.0">
+    <!-- guard for the AOSP hardware/qcom directory -->
+    <linkfile src="os_pickup_aosp.mk" dest="hardware/qcom/Android.mk" />
+    <!-- device/qcom/sepolicy_vndr/SEPolicy.mk -->
+    <linkfile src="os_pickup_sepolicy_vndr.mk" dest="device/qcom/sepolicy_vndr/SEPolicy.mk" />
+    <!-- soong namespace for hardware/qcom-caf/sm8150 -->
+    <linkfile src="os_pickup_qssi.bp" dest="hardware/qcom-caf/sm8150/Android.bp" />
+  </project>
+
+  <project path="hardware/qcom-caf/sm8150/audio"
+           name="LineageOS/android_hardware_qcom_audio"
+           remote="github" revision="lineage-24.0-caf-sm8150" />
+  <project path="hardware/qcom-caf/sm8150/display"
+           name="LineageOS/android_hardware_qcom_display"
+           remote="github" revision="lineage-24.0-caf-sm8150" />
+  <project path="hardware/qcom-caf/sm8150/media"
+           name="LineageOS/android_hardware_qcom_media"
+           remote="github" revision="lineage-24.0-caf-sm8150" />
+  <project path="hardware/qcom-caf/wlan"
+           name="LineageOS/android_hardware_qcom_wlan"
+           remote="github" revision="lineage-24.0-caf" />
+  <project path="hardware/qcom-caf/thermal-legacy-um"
+           name="LineageOS/android_hardware_qcom_thermal"
+           remote="github" revision="lineage-24.0-legacy-um" />
+
+  <project path="device/qcom/sepolicy_vndr/legacy-um"
+           name="LineageOS/android_device_qcom_sepolicy_vndr"
+           remote="github" revision="lineage-24.0-legacy-um" />
+
+  <!-- QTI display HAL interfaces: vendor.display.config@2.0 (needed by the
+       WFD/display config stack and by the vendor blobs) and friends -->
+  <project path="vendor/qcom/opensource/interfaces"
+           name="LineageOS/android_vendor_qcom_opensource_interfaces"
+           remote="github" revision="lineage-24.0" />
+  <!-- json-c as libjson (vendor). CipherOS' manifest has no external/json-c at
+       all, and pd-mapper/libpdmapper from the blobs link libjson -->
+  <project path="external/json-c"
+           name="LineageOS/android_external_json-c"
+           remote="github" revision="lineage-24.0" />
+  <!-- libwfdaac_vendor: the WFD blobs (libwfdmmsrc_proprietary) link it -->
+  <!-- CAF telephony: telephony-ext (in the bootclasspath) plus the IMS pieces
+       device.mk already installs (ims-ext-common, qti-telephony-hidl-wrapper) -->
+  <project path="vendor/codeaurora/telephony"
+           name="LineageOS/android_vendor_codeaurora_telephony"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/wfd-commonsys"
+           name="LineageOS/android_vendor_qcom_opensource_wfd-commonsys"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/commonsys/display"
+           name="LineageOS/android_vendor_qcom_opensource_display-commonsys"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/commonsys-intf/display"
+           name="LineageOS/android_vendor_qcom_opensource_display-commonsys-intf"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/display"
+           name="LineageOS/android_vendor_qcom_opensource_display"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/dataservices"
+           name="LineageOS/android_vendor_qcom_opensource_dataservices"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/healthd-ext"
+           name="LineageOS/android_vendor_qcom_opensource_healthd-ext"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/data-ipa-cfg-mgr-legacy-um"
+           name="LineageOS/android_vendor_qcom_opensource_data-ipa-cfg-mgr"
+           remote="github" revision="lineage-24.0-legacy-um" />
+  <project path="vendor/qcom/opensource/usb"
+           name="LineageOS/android_vendor_qcom_opensource_usb"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/vibrator"
+           name="LineageOS/android_vendor_qcom_opensource_vibrator"
+           remote="github" revision="lineage-24.0" />
+  <project path="vendor/qcom/opensource/thermal-engine"
+           name="LineageOS/android_vendor_qcom_opensource_thermal-engine"
+           remote="github" revision="lineage-24.0" />
+
+</manifest>

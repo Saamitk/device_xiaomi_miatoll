@@ -16,8 +16,12 @@ $(call inherit-product, hardware/qcom-caf/common/common.mk)
 PRODUCT_AAPT_CONFIG := normal
 PRODUCT_AAPT_PREF_CONFIG := xxhdpi
 
-# Dolby Atmos
-$(call inherit-product, hardware/dolby/dolby.mk)
+# Dolby Atmos + Dolby Audio codecs (vendor/dolby, synced from
+# AndroidOne-Experience/vendor_dolby by the local manifest). The vendor makefile
+# also installs the Dolby HIDL manifests, sepolicy, dax config and the
+# AC3/EAC3/EAC3-JOC/AC4 codec XML. Dolby Vision (TARGET_SUPPORTS_DOVI) is left
+# off -- the miatoll panels are not DoVi certified.
+$(call inherit-product-if-exists, vendor/dolby/dolby-setup.mk)
 
 # Audio
 PRODUCT_PACKAGES += \
@@ -53,6 +57,41 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
      $(call find-copy-subdir-files,*,$(LOCAL_PATH)/audio/,$(TARGET_COPY_OUT_VENDOR)/etc)
 
+# CipherOS' build/make carries no core/tasks/kernel.mk (LineageOS keeps the inline
+# kernel glue in vendor/lineage/build/tasks), so nothing installs
+# $(PRODUCT_OUT)/kernel, while build/make/core/Makefile still reaches for it:
+# obj/PACKAGING/check_vintf_all_intermediates/kernel_version.txt depends on
+# $(firstword $(INSTALLED_KERNEL_TARGET)), and ninja then fails with
+#   "'out/target/product/miatoll/kernel', needed by '.../kernel_version.txt',
+#    missing and no known rule to make it".
+# The kernel here is a prebuilt 4.14 Image consumed directly by the boot image, so
+# the OTA-time kernel version enforcement is meaningless: Makefile offers exactly
+# this switch (option 4 in its own diagnostic) to skip that block.
+PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
+
+# Vendor mountpoints
+# hardware/qcom-caf/common declares these as LineageOS "mkdir" Soong modules.
+# CipherOS' build/soong has no such module type (Lineage's build/soong/mkdir
+# plugin is not in vendor/cipher), and /vendor is read-only at boot while
+# fstab.qcom mounts the modem/dsp/bluetooth partitions onto these paths, so the
+# directories must exist in the image. A placeholder file creates the directory;
+# it disappears as soon as the partition is mounted over it.
+#
+# dsp and bt_firmware map onto their own soong factories, so a copy file is
+# enough. firmware_mnt does not exist as a factory, and fsgen picks its target
+# with a plain string prefix match, so "firmware_mnt" resolves to the "firmware"
+# factory and filepath.Rel() produces "../firmware_mnt" -- a hard soong error.
+# The directory is therefore created as vendor/etc/modem_mnt by
+# vendor_firmware_mnt_dir, with /vendor/firmware_mnt a symlink to it so the
+# fstab path still resolves.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/dsp/.keep \
+    $(LOCAL_PATH)/rootdir/etc/mountpoint.keep:$(TARGET_COPY_OUT_VENDOR)/bt_firmware/.keep
+
+PRODUCT_PACKAGES += \
+    vendor_firmware_mnt_dir \
+    vendor_firmware_mnt_symlink
+
 PRODUCT_COPY_FILES += \
     frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
     frameworks/av/services/audiopolicy/config/bluetooth_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration.xml \
@@ -64,6 +103,11 @@ PRODUCT_PACKAGES += \
     android.hardware.camera.provider@2.4-impl \
     android.hardware.camera.provider@2.4-service_64 \
 
+# NOTE: both hooks below are LineageOS additions to frameworks/av. They are
+# silently ignored by an AOSP frameworks/av (CipherOS ships one). Without the
+# LineageOS camera patches the aux-camera extension will not be built and the
+# legacy reserved-format override will not be applied. See README.md
+# ("ROM side requirements").
 $(call soong_config_set_bool,camera,override_format_from_reserved,true)
 $(call soong_config_set,libcameraservice,ext_lib,//$(LOCAL_PATH):libcameraservice_extension.miatoll)
 
@@ -93,8 +137,13 @@ PRODUCT_PACKAGES += \
     android.hardware.biometrics.fingerprint-service.xiaomi
 
 # FM
+# The FM application module is called FMRadio on current LineageOS/CipherOS
+# trees (it used to be FM2). Keep the tree buildable when the app is not synced.
+ifneq ($(wildcard packages/apps/FMRadio/Android.bp),)
 PRODUCT_PACKAGES += \
-    FM2
+    FMRadio \
+    privapp_whitelist_com.android.fmradio.xml
+endif
 
 # GPS
 PRODUCT_PACKAGES += \
@@ -122,6 +171,10 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/permissions/privapp-permissions-hotword.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/privapp-permissions-hotword.xml
 
 # Init
+# CipherOS exposes the vendor init library through TARGET_INIT_VENDOR_LIB
+# (vendor/cipher/config/BoardConfigSoong.mk -> lineageGlobalVars:target_init_vendor_lib),
+# while LineageOS/AOSP based trees consume the libinit soong config.
+TARGET_INIT_VENDOR_LIB := //$(LOCAL_PATH):libinit_miatoll
 $(call soong_config_set,libinit,vendor_init_lib,//$(LOCAL_PATH):libinit_miatoll)
 
 # ION
@@ -188,10 +241,19 @@ PRODUCT_PACKAGES += \
     TelephonyResCommon \
     WifiOverlay
 
+# Overlays tied to LineageOS/CipherOS optional packages
 PRODUCT_PACKAGES += \
-    ApertureMiatoll \
-    LineageSDKMiatoll \
     SettingsOverlayMiatoll
+
+ifneq ($(wildcard packages/apps/Aperture),)
+PRODUCT_PACKAGES += \
+    ApertureMiatoll
+endif
+
+ifneq ($(wildcard lineage-sdk/Android.bp),)
+PRODUCT_PACKAGES += \
+    LineageSDKMiatoll
+endif
 
 # Partitions
 PRODUCT_PACKAGES += \
@@ -287,11 +349,18 @@ PRODUCT_SOONG_NAMESPACES += \
     $(LOCAL_PATH) \
     bootable/deprecated-ota \
     hardware/google/interfaces \
-    hardware/lineage/interfaces/power-libperfmgr \
     hardware/google/pixel/pixelstats \
     hardware/google/pixel/power-libperfmgr \
+    hardware/lineage/interfaces/power-libperfmgr \
     hardware/qcom-caf/common/libqti-perfd-client \
     hardware/xiaomi
+
+# Qualcomm namespaces CipherOS' BoardConfigQcom.mk does not add on its own
+# (LineageOS' copy of that file does). Needed by the QTI thermal HAL and WLAN.
+PRODUCT_SOONG_NAMESPACES += \
+    hardware/qcom-caf/thermal-legacy-um \
+    hardware/qcom-caf/wlan \
+    hardware/qcom-caf/wlan/qcwcn
 
 # Telephony
 PRODUCT_PACKAGES += \
@@ -326,9 +395,11 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/thermal/thermal-engine-normal-joyeuse.conf:$(TARGET_COPY_OUT_VENDOR)/etc/thermal-engine-normal-joyeuse.conf \
     $(LOCAL_PATH)/configs/thermal/thermal-engine-camera-joyeuse.conf:$(TARGET_COPY_OUT_VENDOR)/etc/thermal-engine-camera-joyeuse.conf
 
-# TimeKeep
+# TimeKeep (hardware/sony/timekeep) -- atoll's RTC is read-only, so time is
+# stored in persist.vendor.timeadjust and restored on boot
 PRODUCT_PACKAGES += \
-    android.hardware.thermal-service.qti
+    TimeKeep \
+    timekeep
 
 # USB
 PRODUCT_PACKAGES += \
@@ -375,5 +446,9 @@ PRODUCT_PACKAGES += \
 # Inherit proprietary targets
 $(call inherit-product, vendor/xiaomi/miatoll/miatoll-vendor.mk)
 
-# Miui-Camera
+# MIUI camera
+# device/xiaomi/miuicamera-miatoll + vendor/xiaomi/miuicamera-miatoll (both synced
+# from Saamitk, branch 17). Adds MiuiCamera/MiuiExtraPhoto, their privapp
+# allowlists, the libgui shim and the camera sepolicy; the matching
+# BoardConfig.mk is -included at the bottom of BoardConfig.mk.
 $(call inherit-product-if-exists, device/xiaomi/miuicamera-miatoll/device.mk)
