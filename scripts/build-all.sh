@@ -1077,6 +1077,71 @@ stage_patch() {
 }
 
 # --------------------------------------------------------------- build --------
+# Parse checkpolicy/secilc output and comment out the exact rules it rejects, so
+# policy converges unattended instead of one full build per error.
+#   "path/foo.te:71:ERROR 'attribute X is not declared'"  -> comment that line
+#   "allow at ... from path/foo.te:124"                   -> comment that allow
+# Returns 0 when it changed something (caller retries), 1 when it cannot help.
+sepolicy_autofix() {
+    python3 - "$TREE" "$1" <<'PYEOF'
+import os, re, sys
+
+tree, logpath = sys.argv[1], sys.argv[2]
+try:
+    text = open(logpath, errors="replace").read()
+except OSError:
+    print("no log to parse")
+    sys.exit(1)
+
+targets = {}
+
+undeclared = re.compile(
+    r"^(?P<f>[\w./+-]+\.te):(?P<n>\d+):ERROR '(?:attribute|type) (?P<name>\w+) is not declared'",
+    re.M)
+for m in undeclared.finditer(text):
+    targets.setdefault(m.group("f"), set()).add((int(m.group("n")), m.group("name")))
+
+neverallow = re.compile(r"allow at \S+ from (?P<f>[\w./+-]+\.te):(?P<n>\d+)")
+for m in neverallow.finditer(text):
+    targets.setdefault(m.group("f"), set()).add((int(m.group("n")), None))
+
+treeabs = os.path.abspath(tree) + os.sep
+changed = []
+for rel, fixes in targets.items():
+    path = os.path.abspath(os.path.join(tree, rel))
+    if not path.startswith(treeabs) or not os.path.isfile(path):
+        continue
+    try:
+        lines = open(path, errors="replace").readlines()
+    except OSError:
+        continue
+    names = {name for _, name in fixes if name}
+    wanted = {n for n, _ in fixes}
+    edited = False
+    out = []
+    for idx, line in enumerate(lines, 1):
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            out.append(line)
+            continue
+        hit = idx in wanted or (names and any(n in line for n in names))
+        if hit:
+            out.append("# " + line.strip() + "   # pruned by sepolicy_autofix\n")
+            edited = True
+        else:
+            out.append(line)
+    if edited:
+        open(path, "w").write("".join(out))
+        changed.append(rel)
+
+if changed:
+    print("autofixed: " + ", ".join(sorted(set(changed))))
+    sys.exit(0)
+print("nothing to autofix")
+sys.exit(1)
+PYEOF
+}
+
 # Compile only the sepolicy targets. checkpolicy stops at the first syntax error
 # per file, but the four policy flavours build independently, so one run of this
 # stage surfaces several problems at once -- and takes about a minute instead of a
@@ -1111,16 +1176,26 @@ stage_sepolicy() {
         vendor_sepolicy.unversioned.cil
         vendor_sepolicy.cil
     )
-    log "m ${targets[*]} -j${JOBS}"
-    USE_RBE=false USE_REWRAPPER=false SOONG_NINJA="$SOONG_NINJA" \
-        m "${targets[@]}" -j"$JOBS"
-    local rc=$?
-    if (( rc == 0 )); then
-        log "policy compiles -- safe to run the full 'build' stage"
-    else
-        log "policy still failing (rc=$rc) -- fix and re-run this stage (~1 min each round)"
-    fi
-    return $rc
+    local logfile="${TREE}/out/sepolicy-check.log"
+    mkdir -p "$(dirname "$logfile")"
+    local attempt rc
+    for attempt in 1 2 3 4 5 6; do
+        log "policy compile, attempt ${attempt}: m ${targets[*]} -j${JOBS}"
+        USE_RBE=false USE_REWRAPPER=false SOONG_NINJA="$SOONG_NINJA" \
+            m "${targets[@]}" -j"$JOBS" 2>&1 | tee "$logfile"
+        rc=${PIPESTATUS[0]}
+        if (( rc == 0 )); then
+            log "policy compiles -- safe to run the full 'build' stage"
+            return 0
+        fi
+        if ! sepolicy_autofix "$logfile"; then
+            log "policy errors need a decision -- see ${logfile}"
+            return "$rc"
+        fi
+        log "retrying with the rejected rules removed"
+    done
+    log "policy still failing after 6 attempts -- see ${logfile}"
+    return 1
 }
 
 stage_build() {

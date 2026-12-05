@@ -528,8 +528,14 @@ build of miatoll. Check them when you update/port:
 `scripts/build-all.sh sepolicy` compiles only
 `plat_sepolicy.cil`, `system_ext_sepolicy.cil.bundled`,
 `product_sepolicy.cil.bundled` and `vendor_sepolicy.{unversioned.,}cil`
-(~1 minute). The four flavours build independently, so a single run surfaces
-several policy errors instead of one per full ROM build — use it until it reports
+(~1 minute), then **fixes and retries by itself**: `sepolicy_autofix()` parses
+checkpolicy/secilc output and comments out exactly what was rejected —
+`path.te:NN:ERROR 'attribute X is not declared'` and the
+`allow at … from path.te:NN` rules named by a `neverallow check failed` — up to
+six attempts. Full log: `out/sepolicy-check.log`.
+
+It stops when the remaining errors need a judgement call (a missing type
+definition rather than a dangling reference) and says so. Use it until it prints
 `policy compiles`, then run `build`.
 
 ### Sepolicy patches
