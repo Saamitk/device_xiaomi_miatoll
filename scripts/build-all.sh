@@ -720,9 +720,11 @@ patch_lineage_sepolicy_soter() {
     python3 - "$d" <<'PYEOF'
 import os, re, sys
 root = sys.argv[1]
-# every rule that mentions the dead soter HAL, not only the typeattribute: the
-# allow lines below it reference types that are not declared either
-pat = re.compile(r'^\s*(typeattribute|allow|dontaudit|neverallow|auditallow)\b[^;]*soter', re.I)
+# Every line that mentions the dead soter HAL, whatever its shape. The file uses
+# the hal_client_domain() macro, whose *expanded* form is what checkpolicy
+# reports (typeattribute platform_app vendor_hal_soter_client), so matching only
+# raw typeattribute/allow statements silently matches nothing.
+pat = re.compile(r'^(?!\s*#)\s*\S.*soter', re.I)
 changed = []
 for dirpath, _, names in os.walk(root):
     for name in names:
