@@ -125,29 +125,36 @@ ensure_projects() {
     fi
 }
 
-# Undo tree-level patches. Every patched repo is a plain git checkout of an
-# upstream project, so "checkout -- ." is a complete undo; the 'patch' stage then
-# re-applies what is still wanted. Use this when a patch has damaged the tree.
+# Undo tree-level patches. Every patched path is a plain git checkout of an
+# upstream project -- sometimes nested one or two levels down (device/qcom/
+# sepolicy_vndr/legacy-um, hardware/qcom-caf/sm8150/display) -- so find the .git
+# directories under the parents we know and "checkout -- ." in each. The 'patch'
+# stage re-applies whatever is still wanted.
 stage_restore() {
-    local repo
-    for repo in \
-        system/sepolicy \
-        device/qcom/sepolicy_vndr \
-        device/lineage/sepolicy \
-        device/xiaomi/miatoll \
-        hardware/xiaomi \
-        vendor/xiaomi/miatoll \
-        vendor/qcom/opensource/display \
-        vendor/qcom/opensource/vibrator; do
-        if [[ -d "${TREE}/${repo}/.git" ]]; then
-            if git -C "${TREE}/${repo}" checkout -- . 2>/dev/null; then
-                log "restored ${repo}"
+    local parents=(
+        system/sepolicy
+        device/qcom/sepolicy_vndr
+        device/lineage/sepolicy
+        device/xiaomi/miatoll
+        hardware/xiaomi
+        hardware/qcom-caf
+        vendor/xiaomi/miatoll
+        vendor/qcom/opensource
+    )
+    local parent gitdir repo restored=0
+    for parent in "${parents[@]}"; do
+        [[ -d "${TREE}/${parent}" ]] || continue
+        while IFS= read -r gitdir; do
+            repo="$(dirname "$gitdir")"
+            if git -C "$repo" checkout -- . 2>/dev/null; then
+                log "restored ${repo#"${TREE}/"}"
+                restored=$((restored + 1))
             else
-                log "could not restore ${repo}"
+                log "could not restore ${repo#"${TREE}/"}"
             fi
-        fi
+        done < <(find "${TREE}/${parent}" -maxdepth 3 -name .git -type d -print 2>/dev/null)
     done
-    log "tree restored -- run 'patch' (or 'sepolicy'/'build', which patch for you)"
+    log "restored ${restored} repo(s) -- run 'patch' (or 'sepolicy'/'build', which patch for you)"
 }
 
 stage_prep() {
