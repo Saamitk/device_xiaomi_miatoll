@@ -541,6 +541,14 @@ already unusable -- a neverallow makes them unreachable -- so nothing changes at
 runtime except that `update_engine` cannot write `/data`, which only matters for
 in-OS OTA.
 
+Device and vendor policy trees also reference `vendor_hal_<hal>_client/_server`
+attributes that only exist when that HAL's sepolicy ships its
+`hal_attribute(...)` declaration. Seventeen no longer carries every HAL, so
+`prune_undeclared_vendor_hal_policy` collects declarations from all policy trees
+(`system/sepolicy` is read-only, used purely as a source of declarations) and
+comments out only the rules whose `vendor_hal_*` attribute is genuinely
+undeclared -- soter and datafactory so far.
+
 ### Kernel headers vs bionic
 
 `prebuilt/kernel-headers` is a raw `headers_install` tree, and soong places it on

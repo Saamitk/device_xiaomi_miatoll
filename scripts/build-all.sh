@@ -706,41 +706,116 @@ print("added <%s> to %s" % (hdr, path))
 PYEOF
 }
 
-# device/lineage/sepolicy grants platform_app the attribute vendor_hal_soter_client,
-# which seventeen no longer declares anywhere in the policy, so checkpolicy fails:
-#   platform_app.te:1: ERROR 'attribute vendor_hal_soter_client is not declared'
-# The soter HAL is a Xiaomi component this device does not ship, so every rule
-# mentioning it is commented out rather than only the first one that trips.
-patch_lineage_sepolicy_soter() {
-    local d="${TREE}/device/lineage/sepolicy"
-    if [[ ! -d "$d" ]]; then
-        log "no device/lineage/sepolicy -- skipping"
-        return 0
-    fi
-    python3 - "$d" <<'PYEOF'
+# Device/vendor policy trees reference HAL attributes (vendor_hal_<hal>_client,
+# _server, _hwservice) that only exist when that HAL's own sepolicy ships its
+# hal_attribute(...) declaration. Seventeen's trees no longer carry every HAL, so
+# checkpolicy rejects the dangling references:
+#   cnd.te:71:ERROR 'attribute vendor_hal_datafactory_qti_server is not declared'
+#   platform_app.te:1:ERROR 'attribute vendor_hal_soter_client is not declared'
+# Collect the declarations from every policy tree in the build, then comment out
+# only the rules whose vendor_hal_* attribute is genuinely undeclared. Rules whose
+# attribute is declared (or declared by AOSP's system/sepolicy) are left alone.
+prune_undeclared_vendor_hal_policy() {
+    python3 - "$TREE" <<'PYEOF'
 import os, re, sys
-root = sys.argv[1]
-# Every line that mentions the dead soter HAL, whatever its shape. The file uses
-# the hal_client_domain() macro, whose *expanded* form is what checkpolicy
-# reports (typeattribute platform_app vendor_hal_soter_client), so matching only
-# raw typeattribute/allow statements silently matches nothing.
-pat = re.compile(r'^(?!\s*#)\s*\S.*soter', re.I)
-changed = []
-for dirpath, _, names in os.walk(root):
-    for name in names:
-        if not name.endswith(".te"):
+
+tree = sys.argv[1]
+root_candidates = [
+    "system/sepolicy",
+    "device/qcom",
+    "device/lineage/sepolicy",
+    "device/xiaomi/miatoll/sepolicy",
+    "vendor/xiaomi/miatoll/sepolicy",
+    "vendor/cipher/sepolicy",
+    "vendor/lineage/sepolicy",
+]
+roots = [os.path.join(tree, r) for r in root_candidates]
+roots = [r for r in roots if os.path.isdir(r)]
+if not roots:
+    print("no policy trees found -- skipping")
+    sys.exit(0)
+
+DECL = [
+    re.compile(r'^\s*attribute\s+(\w+)'),
+    re.compile(r'^\s*type\s+(\w+)[\s,;]'),
+    re.compile(r'hal_attribute\s*\(\s*(\w+)\s*\)'),
+]
+REFS = [
+    (re.compile(r'typeattribute\s+\S+\s+(\w+)\s*;'), 0),
+    (re.compile(r'hal_client_domain\s*\(\s*[^,]+,\s*(\w+)\s*\)'), 1),
+    (re.compile(r'hal_server_domain\s*\(\s*[^,]+,\s*(\w+)\s*\)'), 2),
+    (re.compile(r'hal_attribute_hwservice\s*\(\s*(\w+)'), 3),
+]
+
+files = []
+for r in roots:
+    for dirpath, dirnames, names in os.walk(r):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        for name in names:
+            if name.endswith(".te"):
+                files.append(os.path.join(dirpath, name))
+
+# system/sepolicy is only a source of declarations here -- never rewrite AOSP's
+# own policy, it is authoritative for what exists.
+readonly_prefix = os.path.join(tree, "system/sepolicy") + os.sep
+editable = [f for f in files if not f.startswith(readonly_prefix)]
+
+declared = set()
+for path in files:
+    try:
+        text = open(path, errors="replace").read()
+    except OSError:
+        continue
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
             continue
-        path = os.path.join(dirpath, name)
-        src = open(path).read()
-        out = "".join(("# " + line.strip() + "   # pruned: attribute not declared\n"
-                       if pat.match(line) else line)
-                      for line in src.splitlines(True))
-        if out != src:
-            open(path, "w").write(out)
-            changed.append(os.path.relpath(path, root))
-print("patched " + ", ".join(changed) if changed else "already clean")
+        for rx in DECL:
+            m = rx.search(line)
+            if m:
+                declared.add(m.group(1))
+                if "hal_attribute" in rx.pattern:
+                    declared.update({m.group(1) + "_client", m.group(1) + "_server"})
+
+def needed_attr(line):
+    for rx, kind in REFS:
+        m = rx.search(line)
+        if not m:
+            continue
+        base = m.group(1)
+        if kind == 1:
+            return base + "_client"
+        if kind == 2:
+            return base + "_server"
+        return base
+    return None
+
+changed = []
+for path in editable:
+    try:
+        src = open(path, errors="replace").read()
+    except OSError:
+        continue
+    out, edited = [], False
+    for line in src.splitlines(True):
+        if line.lstrip().startswith("#"):
+            out.append(line)
+            continue
+        need = needed_attr(line)
+        if need and need.startswith("vendor_hal_") and need not in declared:
+            out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
+            edited = True
+        else:
+            out.append(line)
+    if edited:
+        open(path, "w").write("".join(out))
+        changed.append(os.path.relpath(path, tree))
+
+if changed:
+    print("pruned undeclared vendor_hal refs in: " + ", ".join(sorted(set(changed))))
+else:
+    print("no undeclared vendor_hal references")
 PYEOF
-    log "pruned undeclared soter attributes from device/lineage/sepolicy"
+    log "pruned undeclared vendor_hal policy references"
 }
 
 # vibrator's VibratorSelector.cpp defines std::shared_ptr<VibratorSelector> members
@@ -961,7 +1036,7 @@ stage_patch() {
     patch_xiaomi_esim_switcher
     patch_xiaomi_euicc
     patch_update_engine_relabel
-    patch_lineage_sepolicy_soter
+    prune_undeclared_vendor_hal_policy
     patch_vibrator_memory_include
     patch_display_mutex_include
     patch_soong_remote_exec
