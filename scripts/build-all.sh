@@ -1081,8 +1081,12 @@ for name in sorted(need_attrs):
 for name in sorted(need_hwsvc):
     lines.append("type %s, hwservice_manager_type;\n" % name)
 
+# The qcom tree's attribute/attributes is the file the build actually compiles
+# (checkpolicy reports its line numbers), so declarations go there only: a name
+# declared in both places is a duplicate declaration error.
+header = "".join(lines[:4])
 os.makedirs(os.path.dirname(out_path), exist_ok=True)
-out = "".join(lines)
+out = header if os.path.isfile(inject_path) else "".join(lines)
 old = open(out_path, errors="replace").read() if os.path.exists(out_path) else ""
 if out != old:
     open(out_path, "w").write(out)
