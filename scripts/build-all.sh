@@ -7,7 +7,8 @@
 # Usage (from anywhere):
 #   bash scripts/build-all.sh prep     # repo init + device tree + local manifest + repo sync
 #   bash scripts/build-all.sh kernel   # build SKYNET -> device/xiaomi/miatoll/prebuilt/Image
-#   bash scripts/build-all.sh patch    # register the Dolby codecs in media_codecs.xml
+#   bash scripts/build-all.sh patch    # apply every tree patch (idempotent)
+#   bash scripts/build-all.sh sepolicy # compile only the sepolicy targets (~1 min)
 #   bash scripts/build-all.sh build    # lunch + m bacon
 #   bash scripts/build-all.sh all      # prep + kernel + patch + build
 #
@@ -789,7 +790,7 @@ def needed_attr(line):
         return base
     return None
 
-changed = []
+changed, skipped = [], []
 for path in editable:
     try:
         src = open(path, errors="replace").read()
@@ -801,9 +802,15 @@ for path in editable:
             out.append(line)
             continue
         need = needed_attr(line)
-        if need and need.startswith("vendor_hal_") and need not in declared:
-            out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
-            edited = True
+        if need and need not in declared:
+            vendorish = need.startswith("vendor_") or need.endswith(
+                ("_client", "_server", "_hwservice"))
+            if vendorish:
+                out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
+                edited = True
+            else:
+                skipped.append("%s: %s" % (os.path.relpath(path, tree), need))
+                out.append(line)
         else:
             out.append(line)
     if edited:
@@ -814,6 +821,10 @@ if changed:
     print("pruned undeclared vendor_hal refs in: " + ", ".join(sorted(set(changed))))
 else:
     print("no undeclared vendor_hal references")
+if skipped:
+    print("NOTE: undeclared non-vendor attributes left alone (tell the agent):")
+    for entry in sorted(set(skipped))[:20]:
+        print("   " + entry)
 PYEOF
     log "pruned undeclared vendor_hal policy references"
 }
@@ -1045,6 +1056,52 @@ stage_patch() {
 }
 
 # --------------------------------------------------------------- build --------
+# Compile only the sepolicy targets. checkpolicy stops at the first syntax error
+# per file, but the four policy flavours build independently, so one run of this
+# stage surfaces several problems at once -- and takes about a minute instead of a
+# full ROM build. Use it to iterate on policy before running 'build'.
+stage_sepolicy() {
+    cd "$TREE"
+    [[ -f build/envsetup.sh ]] || die "no build/envsetup.sh in $TREE -- run 'prep' first"
+
+    stage_patch
+    ensure_projects
+    write_kernel_header_defaults
+
+    export CIPHER_GAPPS="${CIPHER_GAPPS:-false}"
+    export CIPHER_OFFICIAL="${CIPHER_OFFICIAL:-false}"
+    export USE_RBE=false
+    export USE_REWRAPPER=false
+    if [[ -x "${TREE}/prebuilts/build-tools/linux-x86/bin/siso" ]]; then
+        export SOONG_NINJA=siso
+    else
+        export SOONG_NINJA=ninja
+    fi
+
+    log "lunch $LUNCH_TARGET (GAPPS=$CIPHER_GAPPS OFFICIAL=$CIPHER_OFFICIAL)"
+    # shellcheck disable=SC1091
+    source build/envsetup.sh
+    lunch "$LUNCH_TARGET" >/dev/null
+
+    local targets=(
+        plat_sepolicy.cil
+        system_ext_sepolicy.cil.bundled
+        product_sepolicy.cil.bundled
+        vendor_sepolicy.unversioned.cil
+        vendor_sepolicy.cil
+    )
+    log "m ${targets[*]} -j${JOBS}"
+    USE_RBE=false USE_REWRAPPER=false SOONG_NINJA="$SOONG_NINJA" \
+        m "${targets[@]}" -j"$JOBS"
+    local rc=$?
+    if (( rc == 0 )); then
+        log "policy compiles -- safe to run the full 'build' stage"
+    else
+        log "policy still failing (rc=$rc) -- fix and re-run this stage (~1 min each round)"
+    fi
+    return $rc
+}
+
 stage_build() {
     cd "$TREE"
     [[ -f build/envsetup.sh ]] || die "no build/envsetup.sh in $TREE -- run 'prep' first"
@@ -1167,6 +1224,7 @@ case "${1:-}" in
     prep)   stage_prep ;;
     kernel) stage_kernel ;;
     patch)  stage_patch ;;
+    sepolicy) stage_sepolicy ;;
     build)  stage_build ;;
     all)
         stage_prep

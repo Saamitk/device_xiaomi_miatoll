@@ -523,6 +523,15 @@ build of miatoll. Check them when you update/port:
 - [arshad-jamil33](https://github.com/arshad-jamil33) for the miatoll vendor/kernel/hardware repos
 - All miatoll maintainers and contributors
 
+### Fast policy iteration
+
+`scripts/build-all.sh sepolicy` compiles only
+`plat_sepolicy.cil`, `system_ext_sepolicy.cil.bundled`,
+`product_sepolicy.cil.bundled` and `vendor_sepolicy.{unversioned.,}cil`
+(~1 minute). The four flavours build independently, so a single run surfaces
+several policy errors instead of one per full ROM build — use it until it reports
+`policy compiles`, then run `build`.
+
 ### Sepolicy patches
 
 Seventeen's `domain.te` neverallows forbid, for *every* domain,
