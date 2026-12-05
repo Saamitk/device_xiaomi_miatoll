@@ -683,6 +683,78 @@ PYEOF
     log "cleared Remote fields in build/soong (no rule is tagged remote any more)"
 }
 
+# add "#include <hdr>" to a file if it is not there yet, after its last top include
+ensure_include_in_file() {
+    local f="$1" hdr="$2"
+    if [[ ! -f "$f" ]]; then
+        return 0
+    fi
+    if grep -q "#include <${hdr}>" "$f"; then
+        return 0
+    fi
+    python3 - "$f" "$hdr" <<'PYEOF'
+import sys
+path, hdr = sys.argv[1], sys.argv[2]
+lines = open(path).readlines()
+insert_at = 0
+for i, line in enumerate(lines[:80]):
+    if line.startswith("#include"):
+        insert_at = i + 1
+lines.insert(insert_at, "#include <%s>\n" % hdr)
+open(path, "w").writelines(lines)
+print("added <%s> to %s" % (hdr, path))
+PYEOF
+}
+
+# device/lineage/sepolicy grants platform_app the attribute vendor_hal_soter_client,
+# which seventeen no longer declares anywhere in the policy, so checkpolicy fails:
+#   platform_app.te:1: ERROR 'attribute vendor_hal_soter_client is not declared'
+# The soter HAL is a Xiaomi component this device does not ship, so every rule
+# mentioning it is commented out rather than only the first one that trips.
+patch_lineage_sepolicy_soter() {
+    local d="${TREE}/device/lineage/sepolicy"
+    if [[ ! -d "$d" ]]; then
+        log "no device/lineage/sepolicy -- skipping"
+        return 0
+    fi
+    python3 - "$d" <<'PYEOF'
+import os, re, sys
+root = sys.argv[1]
+# every rule that mentions the dead soter HAL, not only the typeattribute: the
+# allow lines below it reference types that are not declared either
+pat = re.compile(r'^\s*(typeattribute|allow|dontaudit|neverallow|auditallow)\b[^;]*soter', re.I)
+changed = []
+for dirpath, _, names in os.walk(root):
+    for name in names:
+        if not name.endswith(".te"):
+            continue
+        path = os.path.join(dirpath, name)
+        src = open(path).read()
+        out = "".join(("# " + line.strip() + "   # pruned: attribute not declared\n"
+                       if pat.match(line) else line)
+                      for line in src.splitlines(True))
+        if out != src:
+            open(path, "w").write(out)
+            changed.append(os.path.relpath(path, root))
+print("patched " + ", ".join(changed) if changed else "already clean")
+PYEOF
+    log "pruned undeclared soter attributes from device/lineage/sepolicy"
+}
+
+# vibrator's VibratorSelector.cpp defines std::shared_ptr<VibratorSelector> members
+# but only sees the <memory> forward declaration, so newer libc++ rejects it:
+#   implicit instantiation of undefined template 'std::shared_ptr<VibratorSelector>'
+patch_vibrator_memory_include() {
+    local d="${TREE}/vendor/qcom/opensource/vibrator/aidl/VibratorSelector"
+    if [[ ! -d "$d" ]]; then
+        log "no vibrator selector -- skipping"
+        return 0
+    fi
+    ensure_include_in_file "$d/VibratorSelector.h" memory
+    ensure_include_in_file "$d/VibratorSelector.cpp" memory
+    log "ensured <memory> in vendor/qcom/opensource/vibrator VibratorSelector"
+}
+
 # Seventeen's domain.te neverallows forbid, for *every* domain:
 #   - self:capability { dac_override dac_read_search sys_rawio }
 #   - dir/file/lnk_file { write create setattr relabelfrom relabelto append
@@ -887,6 +959,8 @@ stage_patch() {
     patch_xiaomi_esim_switcher
     patch_xiaomi_euicc
     patch_update_engine_relabel
+    patch_lineage_sepolicy_soter
+    patch_vibrator_memory_include
     patch_display_mutex_include
     patch_soong_remote_exec
     patch_blueprint_remote_binding
