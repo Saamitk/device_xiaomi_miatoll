@@ -543,6 +543,22 @@ datafactory QTI pair).
 The stage stops when the remaining errors need a judgement call (a missing type
 definition rather than a dangling reference) and says so.
 
+### Missing vendor HAL attributes
+
+Policy in `device/qcom/sepolicy_vndr` and `device/lineage/sepolicy` references
+`vendor_hal_*` attributes whose declaring HAL repo is not synced here (perf,
+camera postproc, datafactory, …). Deleting the rules that use them destroys real
+policy — it took out audio and camera sizing rules — so the build **declares**
+them instead: `write_missing_vendor_hal_decls()` writes
+`sepolicy/vendor/zz_generated_vendor_hal.te` (gitignored) containing
+`vendor_hal_attribute(<hal>)` for every missing attribute family and
+`type <x>, hwservice_manager_type;` for missing hwservice types.
+
+Static pruning of dangling references is now report-only; set
+`SEPOLICY_PRUNE_STATIC=1` to re-enable it. Compiler-driven fixes
+(`sepolicy_autofix`) still run, and refuse to touch `type`/`attribute`
+declarations.
+
 ### Sepolicy patches
 
 Seventeen's `domain.te` neverallows forbid, for *every* domain,

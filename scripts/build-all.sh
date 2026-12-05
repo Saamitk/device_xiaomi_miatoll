@@ -849,6 +849,11 @@ def needed_attr(line):
 # system/sepolicy is authoritative: never rewrite it, only read it
 readonly_prefix = os.path.join(tree, "system", "sepolicy") + os.sep
 dry = os.environ.get("SEPOLICY_PRUNE_DRY") == "1"
+# Static pruning of every dangling reference proved too destructive (it removed
+# audio/camera rules whose HALs simply are not synced here). Default is now
+# report-only: write_missing_vendor_hal_decls() declares the absent attributes
+# instead, so nothing has to be deleted. Opt in with SEPOLICY_PRUNE_STATIC=1.
+dry_report = os.environ.get("SEPOLICY_PRUNE_STATIC") != "1"
 
 changed, skipped = [], []
 for path in files:
@@ -864,17 +869,18 @@ for path in files:
             out.append(line)
             continue
         hit_base = next((b for b in always if b in line), None)
-        if hit_base:
+        if hit_base and not dry_report:
             out.append("# " + line.strip() + "   # pruned: " + hit_base +
                        " family is not declared\n")
             edited = True
             continue
         need = needed_attr(line)
-        if need and need in always:
+        if need and need in always and not dry_report:
             out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
             edited = True
             continue
-        if need and need.startswith("vendor_hal_") and need not in declared:
+        if need and need.startswith("vendor_hal_") and need not in declared \
+                and not dry_report:
             out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
             edited = True
         else:
@@ -886,9 +892,15 @@ for path in files:
         if not dry:
             open(path, "w").write("".join(out))
 
-prefix = "would prune" if dry else "pruned"
-if changed:
-    print("%s %d file(s) referencing undeclared vendor_hal attributes:" % (prefix, len(changed)))
+if dry_report:
+    if changed:
+        print("note: %d file(s) reference vendor_hal attributes this tree does not "
+              "declare; they are declared in sepolicy/vendor/zz_generated_vendor_hal.te "
+              "instead of being pruned" % len(changed))
+    else:
+        print("no undeclared vendor_hal references")
+elif changed:
+    print("pruned %d file(s) referencing undeclared vendor_hal attributes:" % len(changed))
     for entry in changed[:15]:
         print("   " + entry)
     if len(changed) > 15:
@@ -900,6 +912,109 @@ if skipped:
         print("NOTE: undeclared (not vendor_hal_) left alone: " + entry)
 PYEOF
     log "pruned undeclared vendor_hal policy references"
+}
+
+# Vendor HAL attributes referenced by policy whose declaring repo is not synced
+# here (perf, camera postproc, datafactory, ...). Deleting the rules that use them
+# destroys real policy (audio, camera); declaring them costs nothing. The
+# generated file lives in our own sepolicy/vendor directory.
+write_missing_vendor_hal_decls() {
+    python3 - "$TREE" "${DEVICE_DIR}/sepolicy/vendor/zz_generated_vendor_hal.te" <<'PYEOF'
+import os, re, sys
+
+tree, out_path = sys.argv[1], sys.argv[2]
+SKIP_DIRS = {".git", "out", "prebuilts", ".repo", ".ccache"}
+MAX_DEPTH = 8
+
+def files():
+    for top in ("system", "device", "vendor", "hardware"):
+        root = os.path.join(tree, top)
+        if not os.path.isdir(root):
+            continue
+        base = root.count(os.sep)
+        for dirpath, dirnames, names in os.walk(root):
+            if dirpath.count(os.sep) - base >= MAX_DEPTH:
+                dirnames[:] = []
+            dirnames[:] = [d for d in dirnames
+                           if d not in SKIP_DIRS and not d.startswith(".")]
+            if "sepolicy" not in dirpath:
+                continue
+            for name in names:
+                if name.startswith(".") or name == "zz_generated_vendor_hal.te":
+                    continue
+                path = os.path.join(dirpath, name)
+                try:
+                    if os.path.getsize(path) > 2 * 1024 * 1024:
+                        continue
+                except OSError:
+                    continue
+                yield path
+
+DECL = [re.compile(r'^\s*attribute\s+(\w+)'),
+        re.compile(r'^\s*type\s+(\w+)[\s,;]')]
+ATTR_MACRO = re.compile(r'\b(hal_attribute|vendor_hal_attribute)\s*\(\s*([\w.]+)\s*\)')
+HWSVC = re.compile(r'hal_attribute_hwservice\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)')
+CLIENT = re.compile(r'hal_client_domain(?:_bypass)?\s*\(\s*[^,]+,\s*(\w+)\s*\)')
+SERVER = re.compile(r'hal_server_domain(?:_bypass)?\s*\(\s*[^,]+,\s*(\w+)\s*\)')
+TYPEATTR = re.compile(r'typeattribute\s+\S+\s+(\w+)\s*;')
+
+declared, need_bases, need_hwsvc = set(), set(), set()
+texts = []
+for path in files():
+    try:
+        text = open(path, errors="replace").read()
+    except OSError:
+        continue
+    texts.append(text)
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        for rx in DECL:
+            m = rx.search(line)
+            if m:
+                declared.add(m.group(1))
+        m = ATTR_MACRO.search(line)
+        if m:
+            base = m.group(2)
+            if m.group(1) == "vendor_hal_attribute" and not base.startswith("vendor_hal_"):
+                base = "vendor_hal_" + base
+            declared.update({base, base + "_client", base + "_server"})
+
+for text in texts:
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        for rx, suffix in ((CLIENT, "_client"), (SERVER, "_server")):
+            m = rx.search(line)
+            if m and m.group(1).startswith("vendor_hal_") and m.group(1) + suffix not in declared:
+                need_bases.add(m.group(1))
+        m = HWSVC.search(line)
+        if m and m.group(2) not in declared:
+            need_hwsvc.add(m.group(2))
+
+lines = ["# Generated by scripts/build-all.sh -- do not edit, do not commit.\n",
+         "# Declares vendor HAL attribute families whose own sepolicy is not part\n",
+         "# of this tree, so the reference does not have to be deleted.\n"]
+for base in sorted(need_bases):
+    lines.append("vendor_hal_attribute(%s)\n" % base[len("vendor_hal_"):])
+for hw in sorted(need_hwsvc):
+    lines.append("type %s, hwservice_manager_type;\n" % hw)
+
+os.makedirs(os.path.dirname(out_path), exist_ok=True)
+new = "".join(lines)
+old = ""
+if os.path.exists(out_path):
+    old = open(out_path, errors="replace").read()
+if new != old:
+    open(out_path, "w").write(new)
+    print("declared %d missing vendor HAL attribute famil(ies) and %d hwservice type(s)"
+          % (len(need_bases), len(need_hwsvc)))
+elif need_bases or need_hwsvc:
+    print("missing vendor HAL declarations up to date (%d + %d)" % (len(need_bases), len(need_hwsvc)))
+else:
+    print("no missing vendor HAL declarations")
+PYEOF
+    log "wrote sepolicy/vendor/zz_generated_vendor_hal.te"
 }
 
 # vibrator's VibratorSelector.cpp defines std::shared_ptr<VibratorSelector> members
@@ -1121,6 +1236,7 @@ stage_patch() {
     patch_xiaomi_euicc
     patch_update_engine_relabel
     prune_undeclared_vendor_hal_policy
+    write_missing_vendor_hal_decls
     patch_vibrator_memory_include
     patch_display_mutex_include
     patch_soong_remote_exec
