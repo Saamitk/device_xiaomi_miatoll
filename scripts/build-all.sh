@@ -194,21 +194,31 @@ KERNEL_HEADERS_BIONIC_OWNED=(
 # stage. Only ever adds files; never overwrites.
 sync_kernel_headers_from_kernel_out() {
     local dst="$1"
-    [[ -d "$dst" ]] || return 0
-    local src="${TREE}/kernel/xiaomi/sm6250/out/usr/include"
-    if [[ ! -d "$src" ]]; then
-        log "no kernel headers_install output -- cannot restore missing headers"
+    if [[ ! -d "$dst" ]]; then
         return 0
     fi
-    local f rel restored=0
-    while IFS= read -r -d '' f; do
-        rel="${f#"$src"/}"
-        if [[ ! -e "$dst/$rel" ]]; then
-            mkdir -p "$(dirname "$dst/$rel")"
-            cp "$f" "$dst/$rel"
-            restored=$((restored + 1))
-        fi
-    done < <(find "$src" -type f -print0)
+    local kdir="${TREE}/kernel/xiaomi/sm6250"
+    # headers_install output first, then the source uapi trees as a fallback so a
+    # cleaned out/ directory still lets an over-pruned tree heal.
+    local -a srcs=()
+    if [[ -d "$kdir/out/usr/include" ]]; then srcs+=("$kdir/out/usr/include"); fi
+    if [[ -d "$kdir/include/uapi" ]]; then srcs+=("$kdir/include/uapi"); fi
+    if [[ -d "$kdir/arch/arm64/include/uapi" ]]; then srcs+=("$kdir/arch/arm64/include/uapi"); fi
+    if (( ${#srcs[@]} == 0 )); then
+        log "no kernel uapi headers available -- cannot restore missing headers"
+        return 0
+    fi
+    local src f rel restored=0
+    for src in "${srcs[@]}"; do
+        while IFS= read -r -d '' f; do
+            rel="${f#"$src"/}"
+            if [[ ! -e "$dst/$rel" ]]; then
+                mkdir -p "$(dirname "$dst/$rel")"
+                cp "$f" "$dst/$rel"
+                restored=$((restored + 1))
+            fi
+        done < <(find "$src" -type f -print0)
+    done
     if (( restored > 0 )); then
         log "restored ${restored} kernel headers that an earlier prune removed"
     fi
