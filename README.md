@@ -525,17 +525,26 @@ build of miatoll. Check them when you update/port:
 
 ### Kernel headers vs bionic
 
-`prebuilt/kernel-headers` is a raw `headers_install` tree and soong places it on
-the `-isystem` path *ahead of* `bionic/libc/include`, so every header it also
-contains shadows bionic's sanitized copy in `bionic/libc/kernel/uapi`. That is
-harmless until the two disagree -- `asm-generic/signal.h` defines
-`struct sigaction` directly, bionic builds it from `__SIGACTION_BODY`, and the
-result is `redefinition of 'sigaction'`.
+`prebuilt/kernel-headers` is a raw `headers_install` tree, and soong places it on
+the `-isystem` path *ahead of* `bionic/libc/include`, so it shadows bionic's
+sanitized copy in `bionic/libc/kernel/uapi`.
 
-`scripts/build-all.sh` therefore prunes every header that bionic already ships
-(both in `prebuilt/kernel-headers` and in `vendor/miatoll-kernel-headers`),
-keeping only device-specific extras. Only the sanitized bionic set stays
-authoritative, and the prune is idempotent so it runs on every build.
+That shadowing is intentional: QCOM kernels add defines bionic's generic copy
+does not have -- `drm/drm_fourcc.h` carries `DRM_FORMAT_MOD_QCOM_TILE/_DX/_TIGHT`,
+which the display gralloc needs.
+
+It stops being harmless where bionic deliberately rewrites a header to own the
+ABI. `asm-generic/signal.h` declares `struct sigaction` outright while bionic
+builds it from `__SIGACTION_BODY`, so ours winning gives
+`redefinition of 'sigaction'`. `scripts/build-all.sh` therefore drops exactly the
+headers in `KERNEL_HEADERS_BIONIC_OWNED` (`asm/signal.h`,
+`asm-generic/signal.h`, `asm-generic/signal-defs.h`) and leaves everything else
+shadowing bionic on purpose. If a future conflict appears in another header,
+add its path to that list rather than widening the prune.
+
+`sync_kernel_headers_from_kernel_out()` restores any header missing from the
+prebuilt tree using the kernel's own `out/usr/include`, so a tree damaged by an
+over-wide prune heals on the next build.
 
 ### Vendored shims (not from a synced repo)
 

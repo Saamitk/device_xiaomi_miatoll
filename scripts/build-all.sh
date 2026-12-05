@@ -172,38 +172,60 @@ stage_prep() {
 
 # -------------------------------------------------------------- kernel --------
 # bionic ships a *sanitized* copy of the kernel uapi headers (bionic/libc/kernel/
-# uapi). Our prebuilt/kernel-headers is a raw headers_install tree and soong puts
-# it on the -isystem path ahead of bionic, which means every header we also ship
-# shadows the sanitized one. That is fine until bionic's own copy disagrees --
-# asm-generic/signal.h defines "struct sigaction" straight, while bionic defines
-# it from __SIGACTION_BODY, so the two collide:
-#   bits/signal_types.h:124: error: redefinition of 'sigaction'
-# Keep only the headers bionic does not provide; drop the rest so the sanitized
-# versions stay authoritative. Idempotent, so it is safe to run every build.
-prune_bionic_shadowed_headers() {
-    local inc="$1" uapi="${TREE}/bionic/libc/kernel/uapi"
-    if [[ ! -d "$inc" ]]; then
+# uapi) and soong puts our prebuilt/kernel-headers ahead of it on the -isystem
+# path. That shadowing is deliberate: QCOM kernels add device-specific defines
+# that bionic's generic copy does not have -- drm/drm_fourcc.h carries
+# DRM_FORMAT_MOD_QCOM_TILE/_DX/_TIGHT, which the display gralloc needs.
+#
+# What must not be shadowed is the handful of headers bionic deliberately
+# rewrites so that it owns the ABI. asm-generic/signal.h declares
+# "struct sigaction" outright while bionic builds it from __SIGACTION_BODY, so
+# ours winning produces "redefinition of 'sigaction'". Drop exactly those.
+KERNEL_HEADERS_BIONIC_OWNED=(
+    asm/signal.h
+    asm-generic/signal.h
+    asm-generic/signal-defs.h
+)
+
+# An earlier, wider version of prune_bionic_shadowed_headers() deleted every
+# header bionic also ships, which removed the QCOM drm modifiers. Restore
+# whatever is missing from the kernel's own headers_install output, so a tree
+# damaged by that version heals on the next build without re-running the kernel
+# stage. Only ever adds files; never overwrites.
+sync_kernel_headers_from_kernel_out() {
+    local dst="$1"
+    [[ -d "$dst" ]] || return 0
+    local src="${TREE}/kernel/xiaomi/sm6250/out/usr/include"
+    if [[ ! -d "$src" ]]; then
+        log "no kernel headers_install output -- cannot restore missing headers"
         return 0
     fi
-    if [[ ! -d "$uapi" ]]; then
-        log "no bionic uapi tree -- not pruning ${inc/#${TREE}\//}"
-        return 0
-    fi
-    local f rel pruned=0 kept=0
+    local f rel restored=0
     while IFS= read -r -d '' f; do
-        rel="${f#"$inc"/}"
-        case "$rel" in
-            .keep|.*) continue ;;
-        esac
-        if [[ -e "$uapi/$rel" ]]; then
-            rm -f "$f"
-            pruned=$((pruned + 1))
-        else
-            kept=$((kept + 1))
+        rel="${f#"$src"/}"
+        if [[ ! -e "$dst/$rel" ]]; then
+            mkdir -p "$(dirname "$dst/$rel")"
+            cp "$f" "$dst/$rel"
+            restored=$((restored + 1))
         fi
-    done < <(find "$inc" -type f -print0)
+    done < <(find "$src" -type f -print0)
+    if (( restored > 0 )); then
+        log "restored ${restored} kernel headers that an earlier prune removed"
+    fi
+}
+
+prune_bionic_shadowed_headers() {
+    local inc="$1"
+    [[ -d "$inc" ]] || return 0
+    local rel dropped=0
+    for rel in "${KERNEL_HEADERS_BIONIC_OWNED[@]}"; do
+        if [[ -f "$inc/$rel" ]]; then
+            rm -f "$inc/$rel"
+            dropped=$((dropped + 1))
+        fi
+    done
     find "$inc" -mindepth 1 -type d -empty -delete 2>/dev/null || true
-    log "kernel headers: ${kept} device-specific kept, ${pruned} bionic-provided pruned"
+    log "kernel headers: ${dropped} bionic-owned header(s) dropped"
 }
 
 stage_kernel() {
@@ -800,7 +822,10 @@ stage_build() {
         log "published kernel headers to vendor/miatoll-kernel-headers/include"
     fi
 
-    # a header tree installed before the prune existed still shadows bionic
+    # heal a tree damaged by the earlier over-wide prune, then drop only the
+    # headers bionic must own
+    sync_kernel_headers_from_kernel_out "${DEVICE_DIR}/prebuilt/kernel-headers"
+    sync_kernel_headers_from_kernel_out "$kh_inc"
     prune_bionic_shadowed_headers "${DEVICE_DIR}/prebuilt/kernel-headers"
     prune_bionic_shadowed_headers "$kh_inc"
 
