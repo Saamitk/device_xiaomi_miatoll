@@ -721,20 +721,27 @@ prune_undeclared_vendor_hal_policy() {
 import os, re, sys
 
 tree = sys.argv[1]
-root_candidates = [
-    "system/sepolicy",
-    "device/qcom",
-    "device/lineage/sepolicy",
-    "device/xiaomi/miatoll/sepolicy",
-    "vendor/xiaomi/miatoll/sepolicy",
-    "vendor/cipher/sepolicy",
-    "vendor/lineage/sepolicy",
-]
-roots = [os.path.join(tree, r) for r in root_candidates]
-roots = [r for r in roots if os.path.isdir(r)]
-if not roots:
-    print("no policy trees found -- skipping")
-    sys.exit(0)
+SKIP_DIRS = {".git", "out", "prebuilts", ".repo", ".ccache"}
+MAX_DEPTH = 8
+
+def te_files():
+    """Every .te that lives under a path containing 'sepolicy'."""
+    for top in ("system", "device", "vendor", "hardware", "packages"):
+        root = os.path.join(tree, top)
+        if not os.path.isdir(root):
+            continue
+        base = root.count(os.sep)
+        for dirpath, dirnames, names in os.walk(root):
+            depth = dirpath.count(os.sep) - base
+            if depth >= MAX_DEPTH:
+                dirnames[:] = []
+            dirnames[:] = [d for d in dirnames
+                           if d not in SKIP_DIRS and not d.startswith(".")]
+            if "sepolicy" not in dirpath:
+                continue
+            for name in names:
+                if name.endswith(".te"):
+                    yield os.path.join(dirpath, name)
 
 DECL = [
     re.compile(r'^\s*attribute\s+(\w+)'),
@@ -748,18 +755,10 @@ REFS = [
     (re.compile(r'hal_attribute_hwservice\s*\(\s*(\w+)'), 3),
 ]
 
-files = []
-for r in roots:
-    for dirpath, dirnames, names in os.walk(r):
-        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-        for name in names:
-            if name.endswith(".te"):
-                files.append(os.path.join(dirpath, name))
-
-# system/sepolicy is only a source of declarations here -- never rewrite AOSP's
-# own policy, it is authoritative for what exists.
-readonly_prefix = os.path.join(tree, "system/sepolicy") + os.sep
-editable = [f for f in files if not f.startswith(readonly_prefix)]
+files = sorted(set(te_files()))
+if not files:
+    print("no policy trees found -- skipping")
+    sys.exit(0)
 
 declared = set()
 for path in files:
@@ -790,8 +789,14 @@ def needed_attr(line):
         return base
     return None
 
+# system/sepolicy is authoritative: never rewrite it, only read it
+readonly_prefix = os.path.join(tree, "system", "sepolicy") + os.sep
+dry = os.environ.get("SEPOLICY_PRUNE_DRY") == "1"
+
 changed, skipped = [], []
-for path in editable:
+for path in files:
+    if path.startswith(readonly_prefix):
+        continue
     try:
         src = open(path, errors="replace").read()
     except OSError:
@@ -802,29 +807,30 @@ for path in editable:
             out.append(line)
             continue
         need = needed_attr(line)
-        if need and need not in declared:
-            vendorish = need.startswith("vendor_") or need.endswith(
-                ("_client", "_server", "_hwservice"))
-            if vendorish:
-                out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
-                edited = True
-            else:
-                skipped.append("%s: %s" % (os.path.relpath(path, tree), need))
-                out.append(line)
+        if need and need.startswith("vendor_hal_") and need not in declared:
+            out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
+            edited = True
         else:
+            if need and need not in declared:
+                skipped.append("%s: %s" % (os.path.relpath(path, tree), need))
             out.append(line)
     if edited:
-        open(path, "w").write("".join(out))
         changed.append(os.path.relpath(path, tree))
+        if not dry:
+            open(path, "w").write("".join(out))
 
+prefix = "would prune" if dry else "pruned"
 if changed:
-    print("pruned undeclared vendor_hal refs in: " + ", ".join(sorted(set(changed))))
+    print("%s %d file(s) referencing undeclared vendor_hal attributes:" % (prefix, len(changed)))
+    for entry in changed[:15]:
+        print("   " + entry)
+    if len(changed) > 15:
+        print("   ... and %d more" % (len(changed) - 15))
 else:
     print("no undeclared vendor_hal references")
 if skipped:
-    print("NOTE: undeclared non-vendor attributes left alone (tell the agent):")
-    for entry in sorted(set(skipped))[:20]:
-        print("   " + entry)
+    for entry in sorted(set(skipped))[:10]:
+        print("NOTE: undeclared (not vendor_hal_) left alone: " + entry)
 PYEOF
     log "pruned undeclared vendor_hal policy references"
 }
