@@ -523,6 +523,20 @@ build of miatoll. Check them when you update/port:
 - [arshad-jamil33](https://github.com/arshad-jamil33) for the miatoll vendor/kernel/hardware repos
 - All miatoll maintainers and contributors
 
+### Kernel headers vs bionic
+
+`prebuilt/kernel-headers` is a raw `headers_install` tree and soong places it on
+the `-isystem` path *ahead of* `bionic/libc/include`, so every header it also
+contains shadows bionic's sanitized copy in `bionic/libc/kernel/uapi`. That is
+harmless until the two disagree -- `asm-generic/signal.h` defines
+`struct sigaction` directly, bionic builds it from `__SIGACTION_BODY`, and the
+result is `redefinition of 'sigaction'`.
+
+`scripts/build-all.sh` therefore prunes every header that bionic already ships
+(both in `prebuilt/kernel-headers` and in `vendor/miatoll-kernel-headers`),
+keeping only device-specific extras. Only the sanitized bionic set stays
+authoritative, and the prune is idempotent so it runs on every build.
+
 ### Vendored shims (not from a synced repo)
 
 `protobuf-compat/` and `compat/` carry the few prebuilts and VNDK shims the QTI

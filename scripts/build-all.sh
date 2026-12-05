@@ -171,6 +171,41 @@ stage_prep() {
 }
 
 # -------------------------------------------------------------- kernel --------
+# bionic ships a *sanitized* copy of the kernel uapi headers (bionic/libc/kernel/
+# uapi). Our prebuilt/kernel-headers is a raw headers_install tree and soong puts
+# it on the -isystem path ahead of bionic, which means every header we also ship
+# shadows the sanitized one. That is fine until bionic's own copy disagrees --
+# asm-generic/signal.h defines "struct sigaction" straight, while bionic defines
+# it from __SIGACTION_BODY, so the two collide:
+#   bits/signal_types.h:124: error: redefinition of 'sigaction'
+# Keep only the headers bionic does not provide; drop the rest so the sanitized
+# versions stay authoritative. Idempotent, so it is safe to run every build.
+prune_bionic_shadowed_headers() {
+    local inc="$1" uapi="${TREE}/bionic/libc/kernel/uapi"
+    if [[ ! -d "$inc" ]]; then
+        return 0
+    fi
+    if [[ ! -d "$uapi" ]]; then
+        log "no bionic uapi tree -- not pruning ${inc/#${TREE}\//}"
+        return 0
+    fi
+    local f rel pruned=0 kept=0
+    while IFS= read -r -d '' f; do
+        rel="${f#"$inc"/}"
+        case "$rel" in
+            .keep|.*) continue ;;
+        esac
+        if [[ -e "$uapi/$rel" ]]; then
+            rm -f "$f"
+            pruned=$((pruned + 1))
+        else
+            kept=$((kept + 1))
+        fi
+    done < <(find "$inc" -type f -print0)
+    find "$inc" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+    log "kernel headers: ${kept} device-specific kept, ${pruned} bionic-provided pruned"
+}
+
 stage_kernel() {
     local kdir="${TREE}/kernel/xiaomi/sm6250"
     [[ -d "$kdir" ]] || die "no kernel at $kdir -- run 'prep' first"
@@ -264,11 +299,13 @@ stage_kernel() {
     mkdir -p "${DEVICE_DIR}/prebuilt/kernel-headers"
     : > "${DEVICE_DIR}/prebuilt/kernel-headers/.keep"
     cp -a "${kdir}/out/usr/include/." "${DEVICE_DIR}/prebuilt/kernel-headers/"
+    prune_bionic_shadowed_headers "${DEVICE_DIR}/prebuilt/kernel-headers"
     log "kernel headers copied to ${DEVICE_DIR}/prebuilt/kernel-headers"
     ls "${DEVICE_DIR}/prebuilt/kernel-headers" | head -5
     write_kernel_header_defaults
     cp -a "${DEVICE_DIR}/prebuilt/kernel-headers/." \
           "${TREE}/vendor/miatoll-kernel-headers/include/"
+    prune_bionic_shadowed_headers "${TREE}/vendor/miatoll-kernel-headers/include"
     log "kernel headers published to vendor/miatoll-kernel-headers/include"
 }
 
@@ -762,6 +799,10 @@ stage_build() {
         cp -a "${DEVICE_DIR}/prebuilt/kernel-headers/." "$kh_inc/"
         log "published kernel headers to vendor/miatoll-kernel-headers/include"
     fi
+
+    # a header tree installed before the prune existed still shadows bionic
+    prune_bionic_shadowed_headers "${DEVICE_DIR}/prebuilt/kernel-headers"
+    prune_bionic_shadowed_headers "$kh_inc"
 
     # Make still looks for $(PRODUCT_OUT)/kernel (target-files packaging, license
     # metadata, and the vintf kernel_version rule when enforcement is on), and
