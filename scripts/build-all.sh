@@ -125,6 +125,31 @@ ensure_projects() {
     fi
 }
 
+# Undo tree-level patches. Every patched repo is a plain git checkout of an
+# upstream project, so "checkout -- ." is a complete undo; the 'patch' stage then
+# re-applies what is still wanted. Use this when a patch has damaged the tree.
+stage_restore() {
+    local repo
+    for repo in \
+        system/sepolicy \
+        device/qcom/sepolicy_vndr \
+        device/lineage/sepolicy \
+        device/xiaomi/miatoll \
+        hardware/xiaomi \
+        vendor/xiaomi/miatoll \
+        vendor/qcom/opensource/display \
+        vendor/qcom/opensource/vibrator; do
+        if [[ -d "${TREE}/${repo}/.git" ]]; then
+            if git -C "${TREE}/${repo}" checkout -- . 2>/dev/null; then
+                log "restored ${repo}"
+            else
+                log "could not restore ${repo}"
+            fi
+        fi
+    done
+    log "tree restored -- run 'patch' (or 'sepolicy'/'build', which patch for you)"
+}
+
 stage_prep() {
     have git || die "install git"
     mkdir -p "$TREE"
@@ -1156,6 +1181,11 @@ for rel, fixes in targets.items():
             out.append(line)
             continue
         hit = idx in wanted or (names and any(n in line for n in names))
+        # never delete a type/attribute declaration: the build then fails on every
+        # rule that uses it (this is how an earlier prune broke vendor_persist_type)
+        if hit and re.match(r"\s*(type|attribute)\s", line):
+            print("refusing to prune declaration: %s:%d: %s" % (rel, idx, line.strip()))
+            hit = False
         if hit:
             out.append("# " + line.strip() + "   # pruned by sepolicy_autofix\n")
             edited = True
@@ -1378,6 +1408,7 @@ case "${1:-}" in
     prep)   stage_prep ;;
     kernel) stage_kernel ;;
     patch)  stage_patch ;;
+    restore) stage_restore ;;
     sepolicy) stage_sepolicy ;;
     build)  stage_build ;;
     all)
