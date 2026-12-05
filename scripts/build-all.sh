@@ -683,6 +683,42 @@ PYEOF
     log "cleared Remote fields in build/soong (no rule is tagged remote any more)"
 }
 
+# system/sepolicy/private/update_engine.te in seventeen still carries the historic
+#   allow update_engine { rootfs system_file }:file { relabelfrom relabelto };
+# while a neverallow in the same policy forbids relabelling anything to
+# system_file. checkpolicy therefore aborts:
+#   Failed to generate binary / Failed to build policydb
+# Drop system_file from that allow (rootfs is what update_engine really uses);
+# a neverallow means no process can relabel to system_file anyway, so removing it
+# cannot change runtime behaviour.
+patch_update_engine_relabel() {
+    local f="${TREE}/system/sepolicy/private/update_engine.te"
+    [[ -f "$f" ]] || { log "no update_engine.te -- skipping"; return 0; }
+    python3 - "$f" <<'PYEOF'
+import re, sys
+path = sys.argv[1]
+lines = open(path).read().splitlines(True)
+out, changed = [], 0
+for line in lines:
+    s = line.strip()
+    if s.startswith("allow update_engine") and "relabel" in s and "system_file" in s:
+        new = re.sub(r"\bsystem_file\b\s*", "", s, count=1)
+        new = re.sub(r"\s+", " ", new).strip()
+        # if the type list is now empty, the rule is meaningless -- comment it out
+        if re.match(r"allow update_engine\s*(\{\s*\}|):", new):
+            out.append("# pruned (neverallowed): " + s + "\n")
+        else:
+            out.append(new + "\n")
+        changed += 1
+    else:
+        out.append(line)
+if changed:
+    open(path, "w").write("".join(out))
+print("rewrote %d update_engine relabel rule(s)" % changed if changed else "already clean")
+PYEOF
+    log "patched system/sepolicy/private/update_engine.te (system_file relabel)"
+}
+
 # vendor/qcom/opensource/display's device_impl.h declares std::mutex members but
 # never includes <mutex>; older libc++ pulled it in transitively. clang r596125
 # no longer does, so the 32-bit vendor variant fails with
@@ -793,6 +829,7 @@ stage_patch() {
     patch_device_kernel_headers
     patch_xiaomi_esim_switcher
     patch_xiaomi_euicc
+    patch_update_engine_relabel
     patch_display_mutex_include
     patch_soong_remote_exec
     patch_blueprint_remote_binding

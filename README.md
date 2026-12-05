@@ -523,6 +523,16 @@ build of miatoll. Check them when you update/port:
 - [arshad-jamil33](https://github.com/arshad-jamil33) for the miatoll vendor/kernel/hardware repos
 - All miatoll maintainers and contributors
 
+### Sepolicy patches
+
+`system/sepolicy/private/update_engine.te` still carries the historic
+`allow update_engine { rootfs system_file }:file { relabelfrom relabelto };`
+while seventeen's neverallow policy forbids relabelling anything to
+`system_file`, so `checkpolicy` aborts with `Failed to build policydb`.
+`stage_patch` drops `system_file` from that rule (keeping `rootfs`), which cannot
+change runtime behaviour because a neverallow already makes the removed half
+impossible. The device tree adds no `update_engine` rules of its own.
+
 ### Kernel headers vs bionic
 
 `prebuilt/kernel-headers` is a raw `headers_install` tree, and soong places it on
