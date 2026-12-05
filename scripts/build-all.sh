@@ -740,14 +740,25 @@ def te_files():
             if "sepolicy" not in dirpath:
                 continue
             for name in names:
-                if name.endswith(".te"):
-                    yield os.path.join(dirpath, name)
+                if name.startswith("."):
+                    continue
+                # not just *.te: declarations also live in extensionless files
+                # such as sepolicy/common/public/attributes
+                path = os.path.join(dirpath, name)
+                try:
+                    if os.path.getsize(path) > 2 * 1024 * 1024:
+                        continue
+                except OSError:
+                    continue
+                yield path
 
 DECL = [
     re.compile(r'^\s*attribute\s+(\w+)'),
     re.compile(r'^\s*type\s+(\w+)[\s,;]'),
-    re.compile(r'hal_attribute\s*\(\s*(\w+)\s*\)'),
 ]
+# hal_attribute(x) declares x, x_client, x_server;
+# vendor_hal_attribute(x) declares vendor_hal_x{,_client,_server}
+ATTR_MACRO = re.compile(r'\b(hal_attribute|vendor_hal_attribute)\s*\(\s*([\w.]+)\s*\)')
 REFS = [
     (re.compile(r'typeattribute\s+\S+\s+(\w+)\s*;'), 0),
     (re.compile(r'hal_client_domain\s*\(\s*[^,]+,\s*(\w+)\s*\)'), 1),
@@ -773,8 +784,12 @@ for path in files:
             m = rx.search(line)
             if m:
                 declared.add(m.group(1))
-                if "hal_attribute" in rx.pattern:
-                    declared.update({m.group(1) + "_client", m.group(1) + "_server"})
+        m = ATTR_MACRO.search(line)
+        if m:
+            base = m.group(2)
+            if m.group(1) == "vendor_hal_attribute" and not base.startswith("vendor_hal_"):
+                base = "vendor_hal_" + base
+            declared.update({base, base + "_client", base + "_server"})
 
 def needed_attr(line):
     for rx, kind in REFS:
