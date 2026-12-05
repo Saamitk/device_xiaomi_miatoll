@@ -28,4 +28,13 @@ ifneq ($(wildcard $(KERNEL_IMAGE)),)
 $(PRODUCT_OUT)/kernel: $(KERNEL_IMAGE)
 	$(copy-file-to-target)
 endif
+
+# Same story for the dtb: BOARD_INCLUDE_DTB_IN_BOOTIMG makes core/Makefile want
+# $(PRODUCT_OUT)/dtb.img (it only knows how to generate one from
+# BOARD_PREBUILT_DTBIMAGE_DIR), and the kernel produces a ready-made dtb.img.
+DTB_IMAGE := $(LOCAL_PATH)/prebuilt/dtb.img
+ifneq ($(wildcard $(DTB_IMAGE)),)
+$(PRODUCT_OUT)/dtb.img: $(DTB_IMAGE)
+	$(copy-file-to-target)
+endif
 endif

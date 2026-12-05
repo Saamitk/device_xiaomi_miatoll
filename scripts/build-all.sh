@@ -206,6 +206,29 @@ stage_kernel() {
     cp "${kdir}/out/arch/arm64/boot/Image" "${DEVICE_DIR}/prebuilt/Image"
     log "kernel copied to ${DEVICE_DIR}/prebuilt/Image"
 
+    # dtb.img / dtbo.img are separate make targets, and build.sh only builds the
+    # one passed with --target (the wrapper's default is Image.gz-dtb). Re-running
+    # it is incremental -- mrproper only happens with --clean -- so ask for them
+    # explicitly. The ROM build needs both: core/Makefile wants
+    # $(PRODUCT_OUT)/dtb.img for BOARD_INCLUDE_DTB_IN_BOOTIMG and
+    # $(PRODUCT_OUT)/dtbo.img for the recovery image / dtbo partition.
+    local bootout="${kdir}/out/arch/arm64/boot"
+    local artifact
+    for artifact in dtb.img dtbo.img; do
+        if [[ ! -f "${bootout}/${artifact}" ]]; then
+            log "building ${artifact} (incremental)"
+            ./scripts/build.sh --clang-dir "${CLANG_DIR}/bin" --jobs "$JOBS" \
+                               --no-polly --target "${artifact}" "${ksu_args[@]}" \
+                || log "WARNING: ${artifact} build failed"
+        fi
+        if [[ -f "${bootout}/${artifact}" ]]; then
+            cp "${bootout}/${artifact}" "${DEVICE_DIR}/prebuilt/${artifact}"
+            log "kernel ${artifact} copied to ${DEVICE_DIR}/prebuilt/${artifact}"
+        else
+            log "WARNING: no ${artifact} produced -- boot/recovery images will be incomplete"
+        fi
+    done
+
     # TARGET_BOARD_KERNEL_HEADERS points here; the CAF HALs compile against it
     log "installing kernel UAPI headers"
     make -C "$kdir" O="${kdir}/out" ARCH=arm64 HOSTCC=gcc HOSTCXX=g++ \
@@ -692,6 +715,18 @@ stage_build() {
     # metadata, and the vintf kernel_version rule when enforcement is on), and
     # CipherOS ships no kernel.mk to create it. Seed it from the prebuilt kernel;
     # an existing file with no rule is fine for both make and ninja.
+    # the kernel out dir keeps dtb.img/dtbo.img after the 'kernel' stage, but a
+    # prebuilt/ that only has Image (e.g. from an older run) would leave the
+    # boot image without a dtb
+    local kboot="${TREE}/kernel/xiaomi/sm6250/out/arch/arm64/boot"
+    local art
+    for art in dtb.img dtbo.img; do
+        if [[ -f "${kboot}/${art}" && ! -f "${DEVICE_DIR}/prebuilt/${art}" ]]; then
+            cp "${kboot}/${art}" "${DEVICE_DIR}/prebuilt/${art}"
+            log "staged ${art} from the kernel out dir"
+        fi
+    done
+
     local kout="${TREE}/out/target/product/miatoll"
     local kimg="${DEVICE_DIR}/prebuilt/Image"
     if [[ -f "$kimg" && ! -f "${kout}/kernel" ]]; then

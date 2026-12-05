@@ -457,8 +457,12 @@ than working around them.
   CipherOS' `core/Makefile` at all -- it does not create
   `$(PRODUCT_OUT)/kernel`, while `bootimage-to-kernel` and the vintf packaging
   rules both need that file. The device therefore installs it explicitly:
-  `Android.mk` copies `prebuilt/Image` to `$(PRODUCT_OUT)/kernel`, and
-  `stage_build` seeds the same path so a fresh checkout can start without one.
+  `Android.mk` copies `prebuilt/Image` to `$(PRODUCT_OUT)/kernel` and
+  `prebuilt/dtb.img` to `$(PRODUCT_OUT)/dtb.img`, `BoardConfig.mk` points
+  `BOARD_PREBUILT_DTBOIMAGE` at `prebuilt/dtbo.img`, and `stage_build` seeds the
+  kernel path so a fresh checkout can start without one. The same commit deleted
+  LineageOS' `dt_image.mk`, which is why `dtb.img`/`dtbo.img` have to be shipped
+  as prebuilts too -- `scripts/build-all.sh kernel` builds and stages all three.
   `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false` (device.mk) keeps the
   OTA-only kernel metadata extraction out of the way for the 4.14 image.
 - `vendor/cipher/build/soong/Android.bp` provides the `lineage*Vars` soong config

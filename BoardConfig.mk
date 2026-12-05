@@ -101,6 +101,26 @@ BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_PAGESIZE := 4096
 BOARD_KERNEL_SEPARATED_DTBO := true
 
+# dtb.img / dtbo.img come out of the kernel build (arch/arm64/boot/Makefile has
+# both as targets) and are staged into prebuilt/ by 'scripts/build-all.sh
+# kernel'. CipherOS deleted LineageOS' build/tasks/dt_image.mk, so nothing else
+# produces them -- without these the boot/recovery image rules fail with
+# "dtb.img ... missing and no known rule to make it".
+ifneq ($(wildcard $(DEVICE_PATH)/prebuilt/dtbo.img),)
+BOARD_PREBUILT_DTBOIMAGE := $(DEVICE_PATH)/prebuilt/dtbo.img
+endif
+ifndef BOARD_PREBUILT_DTBOIMAGE
+$(warning No prebuilt/dtbo.img -- run 'scripts/build-all.sh kernel' to stage the)
+$(warning kernel artefacts; recovery.img will be built without a DTBO.)
+endif
+ifndef BOARD_PREBUILT_DTBIMAGE_DIR
+ifeq ($(wildcard $(DEVICE_PATH)/prebuilt/dtb.img),)
+$(warning No prebuilt/dtb.img -- run 'scripts/build-all.sh kernel' to stage the)
+$(warning kernel artefacts; boot.img will be built without a dtb section and)
+$(warning will very likely not boot on atoll.)
+endif
+endif
+
 BOARD_BOOT_HEADER_VERSION := 2
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_INCLUDE_DTB_IN_BOOTIMG := true
