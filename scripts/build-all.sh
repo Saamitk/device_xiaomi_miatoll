@@ -719,9 +719,10 @@ PYEOF
 # Attributes checkpolicy has proven undeclared in *this* build. Some directory the
 # build never compiles may appear to declare them, which makes the static scan skip
 # them -- these are pruned regardless.
+# base names: every line mentioning them is pruned, however it is spelled
+# (hal_server_domain_bypass(...), binder_call(...), typeattribute ..._server ...)
 SEPOLICY_ALWAYS_PRUNE=(
-    vendor_hal_datafactory_qti_server
-    vendor_hal_datafactory_qti_client
+    vendor_hal_datafactory_qti
 )
 
 prune_undeclared_vendor_hal_policy() {
@@ -770,8 +771,8 @@ DECL = [
 ATTR_MACRO = re.compile(r'\b(hal_attribute|vendor_hal_attribute)\s*\(\s*([\w.]+)\s*\)')
 REFS = [
     (re.compile(r'typeattribute\s+\S+\s+(\w+)\s*;'), 0),
-    (re.compile(r'hal_client_domain\s*\(\s*[^,]+,\s*(\w+)\s*\)'), 1),
-    (re.compile(r'hal_server_domain\s*\(\s*[^,]+,\s*(\w+)\s*\)'), 2),
+    (re.compile(r'hal_client_domain(?:_bypass)?\s*\(\s*[^,]+,\s*(\w+)\s*\)'), 1),
+    (re.compile(r'hal_server_domain(?:_bypass)?\s*\(\s*[^,]+,\s*(\w+)\s*\)'), 2),
     (re.compile(r'hal_attribute_hwservice\s*\(\s*(\w+)'), 3),
 ]
 
@@ -829,6 +830,12 @@ for path in files:
     for line in src.splitlines(True):
         if line.lstrip().startswith("#"):
             out.append(line)
+            continue
+        hit_base = next((b for b in always if b in line), None)
+        if hit_base:
+            out.append("# " + line.strip() + "   # pruned: " + hit_base +
+                       " family is not declared\n")
+            edited = True
             continue
         need = needed_attr(line)
         if need and need in always:
