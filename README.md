@@ -448,9 +448,19 @@ than working around them.
   separate soong-side `remote_*` rule bindings are handled in
   `scripts/build-all.sh` (or standalone via
   `scripts/fix-soong-remote-bindings.sh`).
-- **No kernel.mk here either.** `vendor/cipher/build/tasks` carries no
-  `core/tasks/kernel.mk`, so nothing installs `$(PRODUCT_OUT)/kernel`; see
-  `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS` in `device.mk`.
+- **Prebuilt kernel only.** `vendor/cipher` commit
+  [310a83a5](https://github.com/CipherOS/android_vendor_cipher/commit/310a83a518b490a057e385831975356493b970e4)
+  ("cipher: build: Drop inline kernel-build system") deleted
+  `build/tasks/kernel.mk`, `dt_image.mk`, `generator/` and the original
+  `BoardConfigSoong.mk`, so CipherOS has no `m kernel` and maintainers ship a
+  prebuilt kernel. Note that `TARGET_PREBUILT_KERNEL` is *not* referenced by
+  CipherOS' `core/Makefile` at all -- it does not create
+  `$(PRODUCT_OUT)/kernel`, while `bootimage-to-kernel` and the vintf packaging
+  rules both need that file. The device therefore installs it explicitly:
+  `Android.mk` copies `prebuilt/Image` to `$(PRODUCT_OUT)/kernel`, and
+  `stage_build` seeds the same path so a fresh checkout can start without one.
+  `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false` (device.mk) keeps the
+  OTA-only kernel metadata extraction out of the way for the 4.14 image.
 - `vendor/cipher/build/soong/Android.bp` provides the `lineage*Vars` soong config
   module types plus `kernel_headers { name: "device_kernel_headers_system" }`.
   It does *not* provide `generated_kernel_header_defaults`, so the CAF kernel
