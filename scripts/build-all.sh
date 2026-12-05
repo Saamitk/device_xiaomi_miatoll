@@ -1090,6 +1090,18 @@ stage_patch() {
 }
 
 # --------------------------------------------------------------- build --------
+# out/soong caches flattened policy for the vendor/system_ext splits. When a source
+# .te is edited the cache can survive, so checkpolicy keeps reporting an error at
+# the same file:line that no longer exists in the tree ("#line 71" in its output
+# is the giveaway). Removing the policy intermediates forces a fresh flatten.
+reset_sepolicy_intermediates() {
+    local d="${TREE}/out/soong/.intermediates/system/sepolicy"
+    if [[ -d "$d" ]]; then
+        rm -rf "$d"
+        log "cleared stale sepolicy intermediates"
+    fi
+}
+
 # Parse checkpolicy/secilc output and comment out the exact rules it rejects, so
 # policy converges unattended instead of one full build per error.
 #   "path/foo.te:71:ERROR 'attribute X is not declared'"  -> comment that line
@@ -1188,6 +1200,8 @@ stage_sepolicy() {
         vendor_sepolicy.unversioned.cil
         vendor_sepolicy.cil
     )
+    reset_sepolicy_intermediates
+
     local logfile="${TREE}/out/sepolicy-check.log"
     mkdir -p "$(dirname "$logfile")"
     local attempt rc
@@ -1318,6 +1332,8 @@ stage_build() {
         log "WARNING: build config still reports USE_RBE=$resolved_rbe"
         log "         run 'unset USE_RBE; export USE_RBE=false' in this shell too"
     fi
+
+    reset_sepolicy_intermediates
 
     local blog="${TREE}/out/build.log"
     mkdir -p "$(dirname "$blog")"
