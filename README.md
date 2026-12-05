@@ -534,9 +534,14 @@ checkpolicy/secilc output and comments out exactly what was rejected —
 `allow at … from path.te:NN` rules named by a `neverallow check failed` — up to
 six attempts. Full log: `out/sepolicy-check.log`.
 
-It stops when the remaining errors need a judgement call (a missing type
-definition rather than a dangling reference) and says so. Use it until it prints
-`policy compiles`, then run `build`.
+`build` runs the same fixer on its own log (`out/build.log`), so a policy
+rejection no longer costs a full cycle no matter which stage you start.
+`SEPOLICY_ALWAYS_PRUNE` lists attributes the build has proven dead even though
+some directory the build never compiles appears to declare them (currently the
+datafactory QTI pair).
+
+The stage stops when the remaining errors need a judgement call (a missing type
+definition rather than a dangling reference) and says so.
 
 ### Sepolicy patches
 

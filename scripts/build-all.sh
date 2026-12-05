@@ -716,11 +716,20 @@ PYEOF
 # Collect the declarations from every policy tree in the build, then comment out
 # only the rules whose vendor_hal_* attribute is genuinely undeclared. Rules whose
 # attribute is declared (or declared by AOSP's system/sepolicy) are left alone.
+# Attributes checkpolicy has proven undeclared in *this* build. Some directory the
+# build never compiles may appear to declare them, which makes the static scan skip
+# them -- these are pruned regardless.
+SEPOLICY_ALWAYS_PRUNE=(
+    vendor_hal_datafactory_qti_server
+    vendor_hal_datafactory_qti_client
+)
+
 prune_undeclared_vendor_hal_policy() {
-    python3 - "$TREE" <<'PYEOF'
+    python3 - "$TREE" "${SEPOLICY_ALWAYS_PRUNE[@]}" <<'PYEOF'
 import os, re, sys
 
 tree = sys.argv[1]
+always = set(sys.argv[2:])
 SKIP_DIRS = {".git", "out", "prebuilts", ".repo", ".ccache"}
 MAX_DEPTH = 8
 
@@ -822,6 +831,10 @@ for path in files:
             out.append(line)
             continue
         need = needed_attr(line)
+        if need and need in always:
+            out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
+            edited = True
+            continue
         if need and need.startswith("vendor_hal_") and need not in declared:
             out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
             edited = True
@@ -1096,8 +1109,7 @@ except OSError:
 targets = {}
 
 undeclared = re.compile(
-    r"^(?P<f>[\w./+-]+\.te):(?P<n>\d+):ERROR '(?:attribute|type) (?P<name>\w+) is not declared'",
-    re.M)
+    r"(?P<f>[\w./+-]+\.te):(?P<n>\d+):ERROR '(?:attribute|type) (?P<name>\w+) is not declared'")
 for m in undeclared.finditer(text):
     targets.setdefault(m.group("f"), set()).add((int(m.group("n")), m.group("name")))
 
@@ -1307,9 +1319,32 @@ stage_build() {
         log "         run 'unset USE_RBE; export USE_RBE=false' in this shell too"
     fi
 
-    log "m bacon -j${JOBS} -- grab a coffee"
-    # env prefix, so it applies even if 'm' is re-exporting the variables itself
-    USE_RBE=false USE_REWRAPPER=false SOONG_NINJA="$SOONG_NINJA" m bacon -j"$JOBS"
+    local blog="${TREE}/out/build.log"
+    mkdir -p "$(dirname "$blog")"
+    local attempt rc=1
+    for attempt in 1 2 3 4; do
+        log "m bacon -j${JOBS} -- attempt ${attempt} (grab a coffee)"
+        # env prefix, so it applies even if 'm' is re-exporting the variables itself
+        USE_RBE=false USE_REWRAPPER=false SOONG_NINJA="$SOONG_NINJA" \
+            m bacon -j"$JOBS" 2>&1 | tee "$blog"
+        rc=${PIPESTATUS[0]}
+        if (( rc == 0 )); then
+            break
+        fi
+        # checkpolicy and secilc reject policy rules; remove them and go again so a
+        # policy error does not need a whole extra run from the user
+        if sepolicy_autofix "$blog"; then
+            log "removed policy rules rejected by checkpolicy -- retrying"
+            continue
+        fi
+        break
+    done
+    if (( rc != 0 )); then
+        log "build failed (rc=$rc) -- log: ${blog}"
+        log "first errors:"
+        grep -m5 -E "^error:|FAILED: |neverallow check failed|ERROR '" "$blog" || true
+        return "$rc"
+    fi
 
     log "done:"
     ls -1 "${TREE}/out/target/product/miatoll/" | grep -E '^CipherOS.*\.zip$' || true
