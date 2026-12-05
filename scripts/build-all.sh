@@ -941,9 +941,12 @@ for path in files:
             out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
             edited = True
             continue
-        if need and need.startswith("vendor_hal_") and need not in declared \
-                and not dry_report:
-            out.append("# " + line.strip() + "   # pruned: attribute " + need + " not declared\n")
+        if need and need.startswith("vendor_hal_") and need not in declared:
+            if not dry_report:
+                out.append("# " + line.strip() + "   # pruned: attribute " +
+                           need + " not declared\n")
+            else:
+                out.append(line)
             edited = True
         else:
             if need and need not in declared:
@@ -951,7 +954,7 @@ for path in files:
             out.append(line)
     if edited:
         changed.append(os.path.relpath(path, tree))
-        if not dry:
+        if not dry_report:
             open(path, "w").write("".join(out))
 
 if dry_report:
