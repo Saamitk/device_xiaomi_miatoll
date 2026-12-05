@@ -125,6 +125,66 @@ ensure_projects() {
     fi
 }
 
+# Undo the textual damage our own pruners leave behind, independent of git: every
+# pruned line carries a marker, so the original rule can be restored verbatim.
+#   "# <rule>   # pruned: attribute X not declared"
+#   "# <rule>   # pruned by sepolicy_autofix"
+restore_pruned_policy_lines() {
+    python3 - "$TREE" <<'PYEOF'
+import os, re, sys
+
+tree = sys.argv[1]
+SKIP_DIRS = {".git", "out", "prebuilts", ".repo", ".ccache"}
+MARKERS = [
+    re.compile(r'^# (?P<rule>.+?)\s{3}# pruned: [^\n]*$'),
+    re.compile(r'^# (?P<rule>.+?)\s{3}# pruned by sepolicy_autofix$'),
+]
+restored = 0
+files = 0
+for top in ("system", "device", "vendor", "hardware"):
+    root = os.path.join(tree, top)
+    if not os.path.isdir(root):
+        continue
+    base = root.count(os.sep)
+    for dirpath, dirnames, names in os.walk(root):
+        if dirpath.count(os.sep) - base >= 8:
+            dirnames[:] = []
+        dirnames[:] = [d for d in dirnames
+                       if d not in SKIP_DIRS and not d.startswith(".")]
+        if "sepolicy" not in dirpath:
+            continue
+        for name in names:
+            if name.startswith(".") or not (name.endswith(".te") or name == "attributes"):
+                continue
+            path = os.path.join(dirpath, name)
+            try:
+                src = open(path, errors="replace").read()
+            except OSError:
+                continue
+            out, edited = [], False
+            for line in src.splitlines(True):
+                stripped = line.rstrip("\n")
+                hit = None
+                for rx in MARKERS:
+                    m = rx.match(stripped)
+                    if m:
+                        hit = m.group("rule")
+                        break
+                if hit is not None:
+                    out.append(hit + "\n")
+                    restored += 1
+                    edited = True
+                else:
+                    out.append(line)
+            if edited:
+                open(path, "w").write("".join(out))
+                files += 1
+print("restored %d pruned policy line(s) across %d file(s)" % (restored, files)
+      if restored else "no pruned policy lines found")
+PYEOF
+    log "un-pruned policy lines restored"
+}
+
 # Undo tree-level patches. Every patched path is a plain git checkout of an
 # upstream project -- sometimes nested one or two levels down (device/qcom/
 # sepolicy_vndr/legacy-um, hardware/qcom-caf/sm8150/display) -- so find the .git
@@ -154,7 +214,9 @@ stage_restore() {
             fi
         done < <(find "${TREE}/${parent}" -maxdepth 3 -name .git -type d -print 2>/dev/null)
     done
-    log "restored ${restored} repo(s) -- run 'patch' (or 'sepolicy'/'build', which patch for you)"
+    log "restored ${restored} git repo(s)"
+    restore_pruned_policy_lines
+    log "run 'patch' (or 'sepolicy'/'build', which patch for you)"
 }
 
 stage_prep() {
