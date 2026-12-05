@@ -683,40 +683,97 @@ PYEOF
     log "cleared Remote fields in build/soong (no rule is tagged remote any more)"
 }
 
-# system/sepolicy/private/update_engine.te in seventeen still carries the historic
-#   allow update_engine { rootfs system_file }:file { relabelfrom relabelto };
-# while a neverallow in the same policy forbids relabelling anything to
-# system_file. checkpolicy therefore aborts:
-#   Failed to generate binary / Failed to build policydb
-# Drop system_file from that allow (rootfs is what update_engine really uses);
-# a neverallow means no process can relabel to system_file anyway, so removing it
-# cannot change runtime behaviour.
+# Seventeen's domain.te neverallows forbid, for *every* domain:
+#   - self:capability { dac_override dac_read_search sys_rawio }
+#   - dir/file/lnk_file { write create setattr relabelfrom relabelto append
+#                         unlink link rename } on system_file, system_data_file
+#     and rootfs
+# while system/sepolicy/private/update_engine.te still grants all of it (the
+# historic AOSP policy). checkpolicy cannot resolve that contradiction:
+#   neverallow check failed ... Failed to build policydb
+# Rewrite each "allow update_engine" rule so the forbidden permissions are
+# dropped, splitting a rule when it covers both forbidden and allowed types.
+# update_engine keeps its read access and its domain; only the grants that the
+# policy already declares impossible are removed.
 patch_update_engine_relabel() {
     local f="${TREE}/system/sepolicy/private/update_engine.te"
     [[ -f "$f" ]] || { log "no update_engine.te -- skipping"; return 0; }
     python3 - "$f" <<'PYEOF'
 import re, sys
+
+DENY_CAPS = {"dac_override", "dac_read_search", "sys_rawio"}
+DENY_TYPES = {"rootfs", "system_file", "system_data_file"}
+# For the neverallowed types only these permissions survive. Permissions written
+# as macros (create_dir_perms, create_file_perms, ...) are dropped unless they
+# are known to be read-only, because a macro hides its expansion from us.
+SAFE_PERMS = {"read", "getattr", "open", "search", "ioctl", "lock", "map",
+              "watch", "watch_reads", "execute", "execute_no_trans", "entrypoint"}
+SAFE_MACROS = {"r_dir_perms", "r_file_perms", "rx_file_perms", "r_lnk_file_perms"}
+
+RULE = re.compile(r'^\s*allow\s+update_engine\s+(.+?)\s*:\s*(\{[^}]*\}|[a-z_]+)\s+(.+?);\s*$')
+
+def split_types(text):
+    text = text.strip()
+    if text.startswith("{"):
+        return [t for t in re.split(r'[\s{}]+', text) if t]
+    return [text]
+
+def fmt_types(types):
+    if len(types) == 1 and not types[0].startswith("self"):
+        return types[0]
+    return "{ " + " ".join(types) + " }"
+
+def sanitise(line):
+    m = RULE.match(line)
+    if not m:
+        return [line]
+    types_txt, cls_txt, perms_txt = m.groups()
+    types = split_types(types_txt)
+    classes = split_types(cls_txt)
+    cls = classes[0] if len(classes) == 1 else fmt_types(classes)
+    braces = perms_txt.strip().startswith("{")
+    perms = [p for p in re.split(r'[\s{}]+', perms_txt) if p]
+
+    if cls == "capability" and types == ["self"]:
+        kept = [p for p in perms if p not in DENY_CAPS]
+        if len(kept) == len(perms):
+            return [line]
+        if not kept:
+            return ["# pruned (neverallowed): " + line.strip() + "\n"]
+        return ["allow update_engine self:%s { %s };\n" % (cls, " ".join(kept))]
+
+    if not DENY_TYPES.intersection(types):
+        return [line]
+
+    allowed = [t for t in types if t not in DENY_TYPES]
+    denied = [t for t in types if t in DENY_TYPES]
+    out = []
+    if allowed:
+        perms_fmt = "{ %s }" % " ".join(perms) if braces else " ".join(perms)
+        out.append("allow update_engine %s:%s %s;\n" % (fmt_types(allowed), cls, perms_fmt))
+    kept = [p for p in perms if p in SAFE_PERMS or p in SAFE_MACROS]
+    if denied and kept:
+        out.append("allow update_engine %s:%s { %s };\n" % (fmt_types(denied), cls, " ".join(kept)))
+    if not out:
+        out.append("# pruned (neverallowed): " + line.strip() + "\n")
+    return out
+
 path = sys.argv[1]
-lines = open(path).read().splitlines(True)
-out, changed = [], 0
-for line in lines:
-    s = line.strip()
-    if s.startswith("allow update_engine") and "relabel" in s and "system_file" in s:
-        new = re.sub(r"\bsystem_file\b\s*", "", s, count=1)
-        new = re.sub(r"\s+", " ", new).strip()
-        # if the type list is now empty, the rule is meaningless -- comment it out
-        if re.match(r"allow update_engine\s*(\{\s*\}|):", new):
-            out.append("# pruned (neverallowed): " + s + "\n")
-        else:
-            out.append(new + "\n")
-        changed += 1
+old = open(path).read()
+lines = []
+for line in old.splitlines(True):
+    if line.lstrip().startswith("allow update_engine"):
+        lines.extend(sanitise(line))
     else:
-        out.append(line)
-if changed:
-    open(path, "w").write("".join(out))
-print("rewrote %d update_engine relabel rule(s)" % changed if changed else "already clean")
+        lines.append(line)
+new = "".join(lines)
+if new != old:
+    open(path, "w").write(new)
+    print("rewrote update_engine.te (dropped neverallowed grants)")
+else:
+    print("already clean")
 PYEOF
-    log "patched system/sepolicy/private/update_engine.te (system_file relabel)"
+    log "patched system/sepolicy/private/update_engine.te (neverallowed grants)"
 }
 
 # vendor/qcom/opensource/display's device_impl.h declares std::mutex members but

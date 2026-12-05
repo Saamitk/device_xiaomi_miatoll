@@ -525,13 +525,21 @@ build of miatoll. Check them when you update/port:
 
 ### Sepolicy patches
 
-`system/sepolicy/private/update_engine.te` still carries the historic
-`allow update_engine { rootfs system_file }:file { relabelfrom relabelto };`
-while seventeen's neverallow policy forbids relabelling anything to
-`system_file`, so `checkpolicy` aborts with `Failed to build policydb`.
-`stage_patch` drops `system_file` from that rule (keeping `rootfs`), which cannot
-change runtime behaviour because a neverallow already makes the removed half
-impossible. The device tree adds no `update_engine` rules of its own.
+Seventeen's `domain.te` neverallows forbid, for *every* domain,
+`self:capability { dac_override dac_read_search sys_rawio }` and any
+`write/create/setattr/relabelfrom/relabelto/append/unlink/link/rename` on
+`system_file`, `system_data_file` and `rootfs`. Yet
+`system/sepolicy/private/update_engine.te` still grants exactly that (historic
+AOSP policy), so `checkpolicy` aborts with `neverallow check failed` and
+`Failed to build policydb`.
+
+`stage_patch` rewrites every `allow update_engine` rule: forbidden capabilities
+are dropped, forbidden types are split out of multi-type rules and left with
+read-only permissions, and rules that end up empty are commented out. The
+device tree adds no `update_engine` rules of its own. The lost permissions were
+already unusable -- a neverallow makes them unreachable -- so nothing changes at
+runtime except that `update_engine` cannot write `/data`, which only matters for
+in-OS OTA.
 
 ### Kernel headers vs bionic
 
