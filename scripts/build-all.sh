@@ -614,6 +614,32 @@ PYEOF
     log "cleared Remote fields in build/soong (no rule is tagged remote any more)"
 }
 
+# vendor/qcom/opensource/display's device_impl.h declares std::mutex members but
+# never includes <mutex>; older libc++ pulled it in transitively. clang r596125
+# no longer does, so the 32-bit vendor variant fails with
+#   device_impl.h:146:8: error: no type named 'mutex' in namespace 'std'
+patch_display_mutex_include() {
+    local f="${TREE}/vendor/qcom/opensource/display/services/config/src/device_impl.h"
+    [[ -f "$f" ]] || { log "no display device_impl.h -- skipping"; return 0; }
+    if grep -q '#include <mutex>' "$f"; then
+        log "device_impl.h already includes <mutex>"
+        return 0
+    fi
+    python3 - "$f" <<'PYEOF'
+import sys
+path = sys.argv[1]
+lines = open(path).readlines()
+insert_at = 0
+for i, line in enumerate(lines[:80]):
+    if line.startswith("#include"):
+        insert_at = i + 1
+lines.insert(insert_at, "#include <mutex>\n")
+open(path, "w").writelines(lines)
+print("added #include <mutex>")
+PYEOF
+    log "patched vendor/qcom/opensource/display (device_impl.h)"
+}
+
 # hardware/xiaomi's XiaomiEuicc phony requires the LineageOS EuiccPolicy app
 # (packages/apps/EuiccPolicy), which is not part of CipherOS' manifest. The
 # requirement is metadata only -- the Xiaomi eUICC resource overlay next to it
@@ -698,6 +724,7 @@ stage_patch() {
     patch_device_kernel_headers
     patch_xiaomi_esim_switcher
     patch_xiaomi_euicc
+    patch_display_mutex_include
     patch_soong_remote_exec
     patch_blueprint_remote_binding
     patch_wfd_aidl_conflict
