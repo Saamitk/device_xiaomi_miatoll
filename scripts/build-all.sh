@@ -1059,9 +1059,15 @@ for text in texts:
             m = rx.search(line)
             if not m:
                 continue
-            name = m.group(1) + suffix
-            if name.startswith("vendor_hal_") and name not in declared:
-                need_attrs.add(name)
+            name = m.group(1)
+            # Any name in these positions is an attribute by construction, so no
+            # prefix filter: QTI families such as vendor_qccsyshal are neither
+            # vendor_hal_* nor declared anywhere in this tree.
+            # *_bypass variants expand to the bare family attribute, the normal
+            # ones to <family>_client / <family>_server; declare both shapes.
+            for cand in ((name, name + suffix) if suffix else (name,)):
+                if cand not in declared:
+                    need_attrs.add(cand)
         m = HWSVC.search(line)
         if m and m.group(2) not in declared:
             need_hwsvc.add(m.group(2))
@@ -1456,6 +1462,19 @@ stage_sepolicy() {
             log "policy compiles -- safe to run the full 'build' stage"
             return 0
         fi
+        # Fastest path: probe the .conf soong just generated for every missing
+        # declaration at once (~seconds per name, no regeneration) and write
+        # them into the device policy.
+        if TREE="$TREE" DEVICE_DIR="$DEVICE_DIR" \
+            python3 "${SCRIPT_DIR}/probe-vendor-policy.py" >>"$logfile" 2>&1; then
+            log "missing declarations added from the generated .conf"
+            continue
+        fi
+        # checkpolicy stops at the first undeclared name; declare it and retry
+        # before touching any rule.
+        TREE="$TREE" DEVICE_DIR="$DEVICE_DIR" \
+            python3 "${SCRIPT_DIR}/fix-vendor-hal-decls.py" "$logfile" \
+            && { log "retrying with the missing declarations added"; continue; }
         if ! sepolicy_autofix "$logfile"; then
             log "policy errors need a decision -- see ${logfile}"
             return "$rc"
